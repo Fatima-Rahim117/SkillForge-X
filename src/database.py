@@ -1,75 +1,17 @@
 
 import sqlite3
+from pathlib import Path
+
 from src.config import DB_PATH
 
 
 def get_connection():
-    connection = sqlite3.connect(DB_PATH)
+    """Create database folder if it does not exist, then connect."""
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(DB_PATH))
     return connection
 
 
-
-def filter_jobs_by_type(job_type):
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        SELECT * FROM jobs
-        WHERE job_type LIKE ?
-        ORDER BY posted_date DESC
-    """, (f"%{job_type}%",))
-
-    jobs = cursor.fetchall()
-    connection.close()
-
-    return jobs
-
-
-def save_career_preferences(preferences):
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        INSERT OR REPLACE INTO career_preferences
-        (id, target_role, preferred_location, remote_preference,
-         job_type, experience_level)
-        VALUES (1, ?, ?, ?, ?, ?)
-    """, (
-        preferences.get("target_role"),
-        preferences.get("preferred_location"),
-        int(preferences.get("remote_preference", False)),
-        preferences.get("job_type"),
-        preferences.get("experience_level")
-    ))
-
-    connection.commit()
-    connection.close()
-
-
-def get_saved_career_preferences():
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        SELECT target_role, preferred_location, remote_preference,
-               job_type, experience_level
-        FROM career_preferences
-        WHERE id = 1
-    """)
-
-    preferences = cursor.fetchone()
-    connection.close()
-
-    if preferences is None:
-        return None
-
-    return {
-        "target_role": preferences[0],
-        "preferred_location": preferences[1],
-        "remote_preference": bool(preferences[2]),
-        "job_type": preferences[3],
-        "experience_level": preferences[4]
-    }
 def create_jobs_table():
     connection = get_connection()
     cursor = connection.cursor()
@@ -113,33 +55,45 @@ def create_career_preferences_table():
 
 
 def initialize_database():
+    """Initialize all database tables."""
     create_jobs_table()
     create_career_preferences_table()
-    print("Database initialized successfully!")
 
 
-def insert_job(title, company, location, job_type, description, url, source, posted_date, collected_at):
+def insert_job(
+    title,
+    company=None,
+    location=None,
+    job_type=None,
+    description=None,
+    url=None,
+    source=None,
+    posted_date=None,
+    collected_at=None
+):
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("""
-        INSERT OR IGNORE INTO jobs
-        (title, company, location, job_type, description, url, source, posted_date, collected_at)
+        INSERT OR IGNORE INTO jobs (
+            title, company, location, job_type,
+            description, url, source, posted_date, collected_at
+        )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (title, company, location, job_type, description, url, source, posted_date, collected_at))
+    """, (
+        title, company, location, job_type,
+        description, url, source, posted_date, collected_at
+    ))
 
     connection.commit()
-    inserted = cursor.rowcount
     connection.close()
-
-    return inserted
 
 
 def get_all_jobs():
     connection = get_connection()
     cursor = connection.cursor()
 
-    cursor.execute("SELECT * FROM jobs ORDER BY posted_date DESC")
+    cursor.execute("SELECT * FROM jobs")
     jobs = cursor.fetchall()
 
     connection.close()
@@ -147,26 +101,15 @@ def get_all_jobs():
 
 
 def replace_all_jobs(jobs):
-    if not jobs:
-        raise ValueError("New jobs list is empty. Old jobs were not deleted.")
+    """Replace existing jobs with the supplied job records."""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute("DELETE FROM jobs")
 
     for job in jobs:
-        if not job.get("title") or not job.get("url"):
-            raise ValueError("Invalid job data. Old jobs were not deleted.")
-
-    connection = get_connection()
-
-    try:
-        cursor = connection.cursor()
-        cursor.execute("DELETE FROM jobs")
-
-        for job in jobs:
-            cursor.execute("""
-                INSERT OR IGNORE INTO jobs
-                (title, company, location, job_type, description,
-                 url, source, posted_date, collected_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
+        if isinstance(job, dict):
+            values = (
                 job.get("title"),
                 job.get("company"),
                 job.get("location"),
@@ -176,23 +119,27 @@ def replace_all_jobs(jobs):
                 job.get("source"),
                 job.get("posted_date"),
                 job.get("collected_at")
-            ))
+            )
+        else:
+            values = tuple(job)
 
-        connection.commit()
+        cursor.execute("""
+            INSERT OR IGNORE INTO jobs (
+                title, company, location, job_type,
+                description, url, source, posted_date, collected_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, values)
 
-    except Exception:
-        connection.rollback()
-        raise
-
-    finally:
-        connection.close()
+    connection.commit()
+    connection.close()
 
 
-def search_jobs(keyword):
+def search_jobs(search_term):
     connection = get_connection()
     cursor = connection.cursor()
 
-    search_term = f"%{keyword}%"
+    search_value = f"%{search_term}%"
 
     cursor.execute("""
         SELECT * FROM jobs
@@ -200,11 +147,88 @@ def search_jobs(keyword):
         OR company LIKE ?
         OR location LIKE ?
         OR description LIKE ?
-        ORDER BY posted_date DESC
-    """, (search_term, search_term, search_term, search_term))
+    """, (
+        search_value,
+        search_value,
+        search_value,
+        search_value
+    ))
 
     jobs = cursor.fetchall()
     connection.close()
 
     return jobs
 
+
+def filter_jobs_by_type(job_type):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT * FROM jobs
+        WHERE job_type LIKE ?
+    """, (f"%{job_type}%",))
+
+    jobs = cursor.fetchall()
+    connection.close()
+
+    return jobs
+
+
+def save_career_preferences(preferences):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    remote_preference = int(
+        bool(preferences.get("remote_preference", False))
+    )
+
+    cursor.execute("""
+        INSERT OR REPLACE INTO career_preferences (
+            id,
+            target_role,
+            preferred_location,
+            remote_preference,
+            job_type,
+            experience_level
+        )
+        VALUES (1, ?, ?, ?, ?, ?)
+    """, (
+        preferences.get("target_role"),
+        preferences.get("preferred_location"),
+        remote_preference,
+        preferences.get("job_type"),
+        preferences.get("experience_level")
+    ))
+
+    connection.commit()
+    connection.close()
+
+
+def get_saved_career_preferences():
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT target_role,
+               preferred_location,
+               remote_preference,
+               job_type,
+               experience_level
+        FROM career_preferences
+        WHERE id = 1
+    """)
+
+    result = cursor.fetchone()
+    connection.close()
+
+    if result is None:
+        return None
+
+    return {
+        "target_role": result[0],
+        "preferred_location": result[1],
+        "remote_preference": bool(result[2]),
+        "job_type": result[3],
+        "experience_level": result[4]
+    }
