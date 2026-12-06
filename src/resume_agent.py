@@ -1,4 +1,7 @@
-
+import os
+import json
+import streamlit as st
+from pathlib import Path
 import os
 import json
 from pathlib import Path
@@ -99,7 +102,12 @@ def analyze_resume(resume_text):
         }
 
     api_key = os.getenv("GEMINI_API_KEY")
-
+    # Read API key from Streamlit Cloud Secrets
+    if not api_key:
+        try:
+            api_key = st.secrets["GEMINI_API_KEY"]
+        except (KeyError, FileNotFoundError):
+            api_key = None
     if not api_key:
         return {
             "status": "error",
