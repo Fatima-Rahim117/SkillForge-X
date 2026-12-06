@@ -1,0 +1,32 @@
+# Environment variables and API keys
+.env
+.env.*
+!.env.example
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Logs
+logs/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Personal resume files
+sample_resume.*
+
+# Test files
+empty.txt
+large.txt
+
+# Local database
+data/*.db

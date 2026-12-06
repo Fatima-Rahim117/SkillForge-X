@@ -1,0 +1,7 @@
+streamlit==1.67.0
+feedparser==6.0.14
+pymupdf
+python-docx
+openai
+google-genai
+python-dotenv
