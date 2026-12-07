@@ -5,6 +5,7 @@ from src.resume_upload import upload_resume
 from src.resume_parser import extract_resume_text
 from src.resume_agent import analyze_resume
 from src.job_matcher import match_all_database_jobs
+from src.job_crawler import run_job_crawler
 
 from src.database import (
     initialize_database,
@@ -31,7 +32,19 @@ st.write(
 
 # Initialize Database
 initialize_database()
+# Run Job Crawler Once Per Session
+if "jobs_crawled" not in st.session_state:
 
+    with st.spinner("Fetching latest jobs..."):
+
+        crawler_result = run_job_crawler()
+
+        st.session_state["jobs_crawled"] = True
+
+    st.success(
+        f"Job Crawler Completed! "
+        f"{crawler_result['saved_jobs']} jobs saved."
+    )
 
 # Demo Job
 insert_job(

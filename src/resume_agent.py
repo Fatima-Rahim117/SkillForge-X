@@ -1,11 +1,10 @@
-import os
-import json
-import streamlit as st
-from pathlib import Path
-import os
-import json
-from pathlib import Path
 
+import os
+import json
+import time
+import streamlit as st
+
+from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 
@@ -15,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+# Gemini Model
 MODEL_NAME = "gemini-3.5-flash-lite"
 
 
@@ -93,7 +93,9 @@ def validate_resume_profile(data):
 
 def analyze_resume(resume_text):
 
+    # Check empty resume
     if not resume_text or not resume_text.strip():
+
         return {
             "status": "error",
             "profile": None,
@@ -101,14 +103,21 @@ def analyze_resume(resume_text):
             "error": "Resume text is empty."
         }
 
+    # Get API key from environment
     api_key = os.getenv("GEMINI_API_KEY")
-    # Read API key from Streamlit Cloud Secrets
+
+    # Get API key from Streamlit Cloud Secrets
     if not api_key:
+
         try:
             api_key = st.secrets["GEMINI_API_KEY"]
+
         except (KeyError, FileNotFoundError):
             api_key = None
+
+    # Check API key
     if not api_key:
+
         return {
             "status": "error",
             "profile": None,
@@ -116,6 +125,7 @@ def analyze_resume(resume_text):
             "error": "Gemini API key not found."
         }
 
+    # Resume analysis prompt
     prompt = f"""
 You are a professional resume intelligence assistant.
 
@@ -133,6 +143,7 @@ Return ONLY valid JSON with these exact fields:
 }}
 
 Rules:
+
 1. Extract only information present in the resume.
 2. Never invent or assume information.
 3. If a section is missing, return ["Unknown"].
@@ -148,23 +159,65 @@ RESUME TEXT:
 
     try:
 
+        # Initialize Gemini client
         client = genai.Client(api_key=api_key)
 
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json"
-            }
-        )
+        response = None
 
-        if not response.text:
+        # Retry Gemini API up to 3 times
+        for attempt in range(3):
+
+            try:
+
+                response = client.models.generate_content(
+                    model=MODEL_NAME,
+                    contents=prompt,
+                    config={
+                        "response_mime_type": "application/json"
+                    }
+                )
+
+                break
+
+            except Exception as api_error:
+
+                error_message = str(api_error).lower()
+
+                temporary_error = any(
+                    keyword in error_message
+                    for keyword in [
+                        "503",
+                        "unavailable",
+                        "high demand",
+                        "service unavailable",
+                        "429",
+                        "500",
+                        "504",
+                        "resource exhausted"
+                    ]
+                )
+
+                if temporary_error and attempt < 2:
+
+                    wait_seconds = 2 ** (attempt + 1)
+
+                    time.sleep(wait_seconds)
+
+                    continue
+
+                raise
+
+        # Check Gemini response
+        if response is None or not response.text:
+
             raise ValueError(
                 "Gemini returned an empty response."
             )
 
+        # Convert JSON response
         data = json.loads(response.text)
 
+        # Validate extracted profile
         profile, feedback = validate_resume_profile(data)
 
         return {
@@ -175,6 +228,7 @@ RESUME TEXT:
         }
 
     except json.JSONDecodeError:
+
         return {
             "status": "error",
             "profile": None,
@@ -183,6 +237,7 @@ RESUME TEXT:
         }
 
     except Exception as e:
+
         return {
             "status": "error",
             "profile": None,
