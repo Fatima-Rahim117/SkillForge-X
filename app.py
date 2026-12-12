@@ -411,7 +411,16 @@ if uploaded_resume is not None:
                     saved_preferences
                 )
 
+                # ==========================================
+                # PATCH 10: RANK JOBS
+                # ==========================================
+
                 matching_results = rank_jobs(matching_results)
+
+
+                # ==========================================
+                # DISPLAY MATCHING RESULTS
+                # ==========================================
 
                 if matching_results:
 
@@ -615,6 +624,7 @@ if uploaded_resume is not None:
                 st.error(
                     f"Job matching failed: {e}"
                 )
+
 
         else:
 

@@ -4,20 +4,34 @@ import html
 
 from src.database import get_all_jobs
 
+
 def normalize_skill(skill):
-    """
-    Convert a skill into a standard format.
-    Remove beginner/advanced labels in brackets.
-    """
     if not isinstance(skill, str):
         return ""
 
     skill = re.sub(r"\s*\([^)]*\)", "", skill)
-    return " ".join(skill.strip().lower().split())
+    skill = " ".join(skill.strip().lower().split())
+
+    # Python ke different names ko aik standard name mein convert karein
+    python_aliases = [
+        "python programming",
+        "python beginner",
+        "python basics",
+        "python basic",
+        "python fundamentals",
+        "python development",
+        "python developer",
+        "python language",
+        "python coding"
+    ]
+
+    if skill == "python" or skill in python_aliases:
+        return "python"
+
+    return skill
+
 
 def normalize_skill_list(skills):
-    """Normalize skills and remove duplicates."""
-
     normalized_skills = []
 
     for skill in skills:
@@ -30,8 +44,6 @@ def normalize_skill_list(skills):
 
 
 def compare_skills(resume_skills, job_requirements):
-    """Compare resume skills with job requirements."""
-
     normalized_resume = normalize_skill_list(resume_skills)
     normalized_job = normalize_skill_list(job_requirements)
 
@@ -52,8 +64,6 @@ def compare_skills(resume_skills, job_requirements):
 
 
 def calculate_skill_match_percentage(resume_skills, job_requirements):
-    """Calculate percentage of matched job skills."""
-
     normalized_resume = normalize_skill_list(resume_skills)
     normalized_job = normalize_skill_list(job_requirements)
 
@@ -65,31 +75,22 @@ def calculate_skill_match_percentage(resume_skills, job_requirements):
         if skill in normalized_resume
     ]
 
-    percentage = (
-        len(matched_skills) / len(normalized_job)
-    ) * 100
+    percentage = (len(matched_skills) / len(normalized_job)) * 100
 
     return round(percentage, 2)
 
 
 def match_role_keywords(target_role, job_title):
-    """Check target role keywords against job title."""
-
     target_keywords = normalize_skill_list(target_role.split())
     job_keywords = normalize_skill_list(job_title.split())
 
     if not target_keywords or not job_keywords:
         return False
 
-    return any(
-        keyword in job_keywords
-        for keyword in target_keywords
-    )
+    return any(keyword in job_keywords for keyword in target_keywords)
 
 
 def match_seniority(user_level, job_title):
-    """Check job seniority against user experience level."""
-
     user_level = normalize_skill(user_level)
     job_title = normalize_skill(job_title)
 
@@ -109,32 +110,21 @@ def match_seniority(user_level, job_title):
 
 
 def match_job_preferences(preferences, job):
-    """Compare user career preferences with job details."""
-
     preferred_location = normalize_skill(
         preferences.get("preferred_location", "")
     )
 
-    job_location = normalize_skill(
-        job.get("location", "")
-    )
+    job_location = normalize_skill(job.get("location", ""))
 
     preferred_job_type = normalize_skill(
         preferences.get("job_type", "")
     )
 
-    job_type = normalize_skill(
-        job.get("job_type", "")
-    )
+    job_type = normalize_skill(job.get("job_type", ""))
 
-    remote_preference = preferences.get(
-        "remote_preference", False
-    )
+    remote_preference = preferences.get("remote_preference", False)
 
-    is_remote = (
-        job_location == "remote"
-        or job_type == "remote"
-    )
+    is_remote = job_location == "remote" or job_type == "remote"
 
     if is_remote:
         location_match = bool(remote_preference)
@@ -159,8 +149,6 @@ def match_job_preferences(preferences, job):
 
 
 def match_job(resume_profile, preferences, job):
-    """Perform complete resume-to-job matching."""
-
     resume_skills = resume_profile.get("skills", [])
     job_requirements = job.get("required_skills", [])
 
@@ -200,11 +188,6 @@ def match_job(resume_profile, preferences, job):
 
 
 def extract_job_skills(description):
-    """
-    Extract recognized technical and professional skills
-    from job descriptions.
-    """
-
     if not isinstance(description, str):
         return []
 
@@ -213,24 +196,17 @@ def extract_job_skills(description):
     text = text.lower()
 
     skill_keywords = [
-        # Programming and Technical Skills
         "python", "sql", "java", "javascript", "typescript",
         "c++", "go", "machine learning", "deep learning",
         "data analysis", "excel", "power bi", "tableau",
         "aws", "azure", "docker", "kubernetes", "git",
         "github", "rest api", "graphql", "pandas", "numpy",
         "scikit-learn",
-
-        # Office and Computer Skills
         "microsoft word", "microsoft excel", "powerpoint",
         "microsoft office",
-
-        # Professional and Soft Skills
         "communication", "teamwork", "problem solving",
         "leadership", "time management", "patience",
         "empathy", "active listening",
-
-        # Teaching and Psychology
         "teaching", "lesson planning", "classroom management",
         "psychological assessment", "case history taking",
         "counseling", "child behavior management",
@@ -241,7 +217,6 @@ def extract_job_skills(description):
     extracted_skills = []
 
     for skill in skill_keywords:
-
         pattern = r"(?<!\w)" + re.escape(skill) + r"(?!\w)"
 
         if re.search(pattern, text):
@@ -251,13 +226,10 @@ def extract_job_skills(description):
 
 
 def match_all_database_jobs(resume_profile, preferences):
-    """Match all database jobs against resume and preferences."""
-
     database_jobs = get_all_jobs()
     matching_results = []
 
     for job in database_jobs:
-
         job_data = {
             "id": job[0],
             "title": job[1],
@@ -283,10 +255,7 @@ def match_all_database_jobs(resume_profile, preferences):
 
 
 def display_matching_results(matching_results):
-    """Display job matching results in readable format."""
-
     for item in matching_results:
-
         job = item["job"]
         result = item["matching_result"]
 
@@ -305,5 +274,4 @@ def display_matching_results(matching_results):
 
         print("Role Match:", result["role_match"])
         print("Seniority Match:", result["seniority_match"])
-
         print("Preference Match:", result["preference_match"])
