@@ -391,7 +391,7 @@ if uploaded_resume is not None:
 
 
             # ==========================================
-            # PATCH 9 + PATCH 10
+            # PATCH 9 + PATCH 10 + PATCH 11
             # JOB MATCHING AND RANKING DASHBOARD
             # ==========================================
 
@@ -410,6 +410,7 @@ if uploaded_resume is not None:
                     latest_profile,
                     saved_preferences
                 )
+
 
                 # ==========================================
                 # PATCH 10: RANK JOBS
@@ -509,6 +510,69 @@ if uploaded_resume is not None:
                                 f"Preferences {score['preference_weighted']}"
                             )
 
+
+                            # ==========================================
+                            # PATCH 11: WHY THIS SCORE?
+                            # ==========================================
+
+                            st.subheader("💡 Why This Score?")
+
+                            st.write(
+                                f"**Skills:** {score['skill_score']}% "
+                                f"match contributes "
+                                f"{score['skill_weighted']} out of 50 points."
+                            )
+
+                            st.write(
+                                f"**Role:** "
+                                f"{'Your target role matches this job title.' if match['role_match'] else 'Your target role does not match this job title.'} "
+                                f"Contribution: {score['role_weighted']} out of 20 points."
+                            )
+
+                            st.write(
+                                f"**Seniority:** "
+                                f"{'The job seniority matches your experience level.' if match['seniority_match'] else 'The job seniority does not match your experience level.'} "
+                                f"Contribution: {score['seniority_weighted']} out of 15 points."
+                            )
+
+                            preferences_match = match["preference_match"]
+
+                            preference_reasons = []
+
+                            if preferences_match["location_match"]:
+                                preference_reasons.append("Location matches")
+                            else:
+                                preference_reasons.append("Location does not match")
+
+                            if preferences_match["remote_match"]:
+                                preference_reasons.append("Remote preference matches")
+                            else:
+                                preference_reasons.append("Remote preference does not match")
+
+                            if preferences_match["job_type_match"]:
+                                preference_reasons.append("Job type matches")
+                            else:
+                                preference_reasons.append("Job type does not match")
+
+                            st.write(
+                                "**Preferences:** "
+                                + "; ".join(preference_reasons)
+                            )
+
+                            st.write(
+                                f"Preference contribution: "
+                                f"{score['preference_weighted']} out of 15 points."
+                            )
+
+                            st.info(
+                                f"Final calculation: "
+                                f"{score['skill_weighted']} + "
+                                f"{score['role_weighted']} + "
+                                f"{score['seniority_weighted']} + "
+                                f"{score['preference_weighted']} "
+                                f"= {score['final_score']}%"
+                            )
+
                             st.divider()
 
 
@@ -525,7 +589,6 @@ if uploaded_resume is not None:
                                 )
 
                             else:
-
                                 st.write("No matching skills found.")
 
 
@@ -542,8 +605,87 @@ if uploaded_resume is not None:
                                 )
 
                             else:
-
                                 st.success("No missing skills detected.")
+
+
+                            # ==========================================
+                            # PATCH 11: RELEVANT EVIDENCE
+                            # ==========================================
+
+                            st.divider()
+
+                            st.subheader("🔍 Relevant Evidence")
+
+                            evidence = match.get(
+                                "relevant_evidence", {}
+                            )
+
+
+                            # Matched Skill Evidence
+
+                            st.write("**Matched Skill Evidence:**")
+
+                            matched_evidence = evidence.get(
+                                "matched_skill_evidence", []
+                            )
+
+                            if matched_evidence:
+
+                                for evidence_item in matched_evidence:
+
+                                    st.success(
+                                        f"Skill: {evidence_item['skill']} | "
+                                        f"Resume Evidence: {evidence_item['resume_evidence']}"
+                                    )
+
+                            else:
+                                st.info(
+                                    "No matched skill evidence available."
+                                )
+
+
+                            # Missing Skill Reasons
+
+                            st.write("**Missing Skill Reasons:**")
+
+                            missing_reasons = evidence.get(
+                                "missing_skill_reasons", []
+                            )
+
+                            if missing_reasons:
+
+                                for evidence_item in missing_reasons:
+
+                                    st.warning(
+                                        f"{evidence_item['skill']}: "
+                                        f"{evidence_item['reason']}"
+                                    )
+
+                            else:
+                                st.success("No missing skills detected.")
+
+
+                            # Job Description Evidence
+
+                            st.write("**Job Description Evidence:**")
+
+                            job_evidence = evidence.get(
+                                "job_description_evidence", []
+                            )
+
+                            if job_evidence:
+
+                                for evidence_item in job_evidence:
+
+                                    st.info(
+                                        f"{evidence_item['skill']}: "
+                                        f"{evidence_item['evidence']}"
+                                    )
+
+                            else:
+                                st.info(
+                                    "No relevant job description evidence found."
+                                )
 
 
                             # ==========================================
@@ -616,7 +758,6 @@ if uploaded_resume is not None:
 
 
                 else:
-
                     st.info("No matching jobs found.")
 
             except Exception as e:
