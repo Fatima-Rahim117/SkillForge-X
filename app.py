@@ -49,7 +49,7 @@ class JobDescriptionCleaner(HTMLParser):
 def clean_job_description(description):
 
     if not description:
-        return "No description available."
+        return "Job description was not provided by the job source."
 
     parser = JobDescriptionCleaner()
     parser.feed(str(description))
@@ -60,7 +60,12 @@ def clean_job_description(description):
     clean_text = re.sub(r"[ \t]+", " ", clean_text)
     clean_text = re.sub(r"\n\s*\n+", "\n\n", clean_text)
 
-    return clean_text.strip()
+    clean_text = clean_text.strip()
+
+    if not clean_text:
+        return "Job description was not provided by the job source."
+
+    return clean_text
 
 
 # ==========================================
@@ -609,7 +614,7 @@ if uploaded_resume is not None:
 
 
                             # ==========================================
-                            # PATCH 11: RELEVANT EVIDENCE
+                            # PATCH 11: IMPROVED RELEVANT EVIDENCE
                             # ==========================================
 
                             st.divider()
@@ -620,8 +625,20 @@ if uploaded_resume is not None:
                                 "relevant_evidence", {}
                             )
 
+                            skill_status = evidence.get(
+                                "skill_status",
+                                ""
+                            )
 
-                            # Matched Skill Evidence
+                            skill_status_reason = evidence.get(
+                                "skill_status_reason",
+                                ""
+                            )
+
+
+                            # ==========================================
+                            # MATCHED SKILL EVIDENCE
+                            # ==========================================
 
                             st.write("**Matched Skill Evidence:**")
 
@@ -638,13 +655,30 @@ if uploaded_resume is not None:
                                         f"Resume Evidence: {evidence_item['resume_evidence']}"
                                     )
 
-                            else:
+                            elif skill_status == "description_unavailable":
+
                                 st.info(
-                                    "No matched skill evidence available."
+                                    "Matched skill evidence cannot be evaluated "
+                                    "because the job description was not provided."
+                                )
+
+                            elif skill_status == "no_supported_skills":
+
+                                st.info(
+                                    "No supported skill keywords were identified "
+                                    "in the job description."
+                                )
+
+                            else:
+
+                                st.info(
+                                    "No job-required skills were found in the resume."
                                 )
 
 
-                            # Missing Skill Reasons
+                            # ==========================================
+                            # MISSING SKILL REASONS
+                            # ==========================================
 
                             st.write("**Missing Skill Reasons:**")
 
@@ -661,11 +695,35 @@ if uploaded_resume is not None:
                                         f"{evidence_item['reason']}"
                                     )
 
+                            elif skill_status == "all_matched":
+
+                                st.success(
+                                    "All identified job skills are present "
+                                    "in the resume. No missing skills detected."
+                                )
+
+                            elif skill_status == "no_supported_skills":
+
+                                st.info(
+                                    "Missing skills cannot be determined because "
+                                    "no supported skill keywords were identified."
+                                )
+
+                            elif skill_status == "description_unavailable":
+
+                                st.info(
+                                    "Missing skills cannot be determined because "
+                                    "the job source did not provide a description."
+                                )
+
                             else:
+
                                 st.success("No missing skills detected.")
 
 
-                            # Job Description Evidence
+                            # ==========================================
+                            # JOB DESCRIPTION EVIDENCE
+                            # ==========================================
 
                             st.write("**Job Description Evidence:**")
 
@@ -682,10 +740,45 @@ if uploaded_resume is not None:
                                         f"{evidence_item['evidence']}"
                                     )
 
-                            else:
+                            elif skill_status == "description_unavailable":
+
                                 st.info(
-                                    "No relevant job description evidence found."
+                                    "Job description evidence is unavailable "
+                                    "because the job source did not provide a description."
                                 )
+
+                            elif skill_status == "no_supported_skills":
+
+                                st.info(
+                                    "No supported skill keywords were identified "
+                                    "in the available job description."
+                                )
+
+                            else:
+
+                                st.info(
+                                    "No matching skill sentences were found "
+                                    "in the job description."
+                                )
+
+
+                            # ==========================================
+                            # SKILL ANALYSIS STATUS
+                            # ==========================================
+
+                            st.write("**Skill Analysis Status:**")
+
+                            if skill_status == "all_matched":
+
+                                st.success(skill_status_reason)
+
+                            elif skill_status == "missing_skills_found":
+
+                                st.warning(skill_status_reason)
+
+                            else:
+
+                                st.info(skill_status_reason)
 
 
                             # ==========================================
@@ -737,13 +830,20 @@ if uploaded_resume is not None:
 
                             st.write("**Job Description:**")
 
-                            if len(clean_description) > 600:
+                            if clean_description.startswith(
+                                "Job description was not provided"
+                            ):
+
+                                st.info(clean_description)
+
+                            elif len(clean_description) > 600:
 
                                 st.markdown(
                                     clean_description[:600] + "..."
                                 )
 
                                 with st.expander("Show Full Job Description"):
+
                                     st.markdown(clean_description)
 
                             else:
@@ -758,6 +858,7 @@ if uploaded_resume is not None:
 
 
                 else:
+
                     st.info("No matching jobs found.")
 
             except Exception as e:

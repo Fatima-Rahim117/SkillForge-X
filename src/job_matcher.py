@@ -208,7 +208,7 @@ def match_job_preferences(preferences, job):
 
 
 # ==========================================
-# PATCH 11: RELEVANT EVIDENCE
+# PATCH 11: IMPROVED RELEVANT EVIDENCE
 # ==========================================
 
 def generate_relevant_evidence(
@@ -223,6 +223,10 @@ def generate_relevant_evidence(
     description = clean_text(
         job.get("description", "")
     )
+
+    required_skills = job.get("required_skills", [])
+
+    # Matched Skill Evidence
 
     matched_skill_evidence = []
 
@@ -241,6 +245,8 @@ def generate_relevant_evidence(
             "resume_evidence": original_resume_skill
         })
 
+    # Missing Skill Reasons
+
     missing_skill_reasons = []
 
     for skill in missing_skills:
@@ -253,37 +259,87 @@ def generate_relevant_evidence(
             )
         })
 
-    description_evidence = []
+    # Skill Status and Explanation
 
-    sentences = re.split(
-        r"(?<=[.!?])\s+",
-        description
-    )
+    if not description:
 
-    for skill in matched_skills:
+        skill_status = "description_unavailable"
 
-        pattern = (
-            r"(?<!\w)"
-            + re.escape(skill)
-            + r"(?!\w)"
+        skill_status_reason = (
+            "Job description was not provided by the job source. "
+            "Required skills could not be identified."
         )
 
-        for sentence in sentences:
+    elif not required_skills:
 
-            if re.search(pattern, sentence, re.IGNORECASE):
+        skill_status = "no_supported_skills"
 
-                description_evidence.append({
-                    "skill": skill,
-                    "evidence": sentence.strip()
-                })
+        skill_status_reason = (
+            "No supported skill keywords were identified "
+            "in the available job description."
+        )
 
-                break
+    elif not missing_skills:
+
+        skill_status = "all_matched"
+
+        skill_status_reason = (
+            "All identified job skills are present "
+            "in the resume."
+        )
+
+    else:
+
+        skill_status = "missing_skills_found"
+
+        skill_status_reason = (
+            "Some required job skills were not found "
+            "in the resume."
+        )
+
+    # Job Description Evidence
+    # Search both matched and missing required skills.
+
+    description_evidence = []
+
+    if description:
+
+        sentences = re.split(
+            r"(?<=[.!?])\s+",
+            description
+        )
+
+        for skill in required_skills:
+
+            pattern = (
+                r"(?<!\w)"
+                + re.escape(skill)
+                + r"(?!\w)"
+            )
+
+            for sentence in sentences:
+
+                if re.search(
+                    pattern,
+                    sentence,
+                    re.IGNORECASE
+                ):
+
+                    description_evidence.append({
+                        "skill": skill,
+                        "evidence": sentence.strip()
+                    })
+
+                    break
 
     return {
         "matched_skill_evidence": matched_skill_evidence,
         "missing_skill_reasons": missing_skill_reasons,
-        "job_description_evidence": description_evidence
+        "job_description_evidence": description_evidence,
+        "skill_status": skill_status,
+        "skill_status_reason": skill_status_reason
     }
+
 
 # ==========================================
 # COMPLETE JOB MATCHING
@@ -320,7 +376,7 @@ def match_job(resume_profile, preferences, job):
         job
     )
 
-    # PATCH 11: Generate evidence
+    # Generate Improved Evidence
 
     evidence = generate_relevant_evidence(
         resume_profile,
@@ -336,8 +392,6 @@ def match_job(resume_profile, preferences, job):
         "role_match": role_match,
         "seniority_match": seniority_match,
         "preference_match": preference_match,
-
-        # PATCH 11
         "relevant_evidence": evidence
     }
 
