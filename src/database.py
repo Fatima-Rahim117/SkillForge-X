@@ -5,14 +5,27 @@ from pathlib import Path
 from src.config import DB_PATH
 
 
-def get_connection():
-    """Create database folder if it does not exist, then connect."""
-    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(DB_PATH))
-    return connection
+# ==========================================
+# DATABASE CONNECTION
+# ==========================================
 
+def get_connection():
+    """Create database folder if it does not exist."""
+
+    Path(DB_PATH).parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    return sqlite3.connect(str(DB_PATH))
+
+
+# ==========================================
+# JOBS TABLE
+# ==========================================
 
 def create_jobs_table():
+
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -27,15 +40,94 @@ def create_jobs_table():
             url TEXT UNIQUE,
             source TEXT,
             posted_date TEXT,
-            collected_at TEXT
+            collected_at TEXT,
+            description_source TEXT DEFAULT 'unknown',
+            description_status TEXT DEFAULT 'unknown',
+            work_model TEXT DEFAULT 'Unknown',
+            seniority_level TEXT DEFAULT 'Unknown',
+            experience_required TEXT DEFAULT 'Unknown'
         )
     """)
+
+    # ======================================
+    # SAFE DATABASE MIGRATION
+    # ======================================
+
+    cursor.execute("PRAGMA table_info(jobs)")
+
+    existing_columns = [
+        column[1]
+        for column in cursor.fetchall()
+    ]
+
+    migrations = {
+        "description_source":
+            "TEXT DEFAULT 'unknown'",
+
+        "description_status":
+            "TEXT DEFAULT 'unknown'",
+
+        "work_model":
+            "TEXT DEFAULT 'Unknown'",
+
+        "seniority_level":
+            "TEXT DEFAULT 'Unknown'",
+
+        "experience_required":
+            "TEXT DEFAULT 'Unknown'"
+    }
+
+    for column_name, column_type in migrations.items():
+
+        if column_name not in existing_columns:
+
+            cursor.execute(
+                f"""
+                ALTER TABLE jobs
+                ADD COLUMN {column_name} {column_type}
+                """
+            )
+
+    # ======================================
+    # UPDATE OLD DESCRIPTION METADATA
+    # ======================================
+
+    cursor.execute("""
+        UPDATE jobs
+        SET description_source = CASE
+            WHEN source = 'Demo' THEN 'demo'
+            WHEN source LIKE '%RSS%' THEN 'rss'
+            ELSE 'unknown'
+        END
+        WHERE description_source IS NULL
+           OR description_source = 'unknown'
+    """)
+
+    cursor.execute("""
+        UPDATE jobs
+        SET description_status = CASE
+            WHEN description IS NULL
+              OR TRIM(description) = ''
+            THEN 'unavailable'
+            ELSE 'available'
+        END
+        WHERE description_status IS NULL
+           OR description_status = 'unknown'
+    """)
+
+    # Unknown metadata remains Unknown.
+    # We do not guess work model, seniority or experience.
 
     connection.commit()
     connection.close()
 
 
+# ==========================================
+# CAREER PREFERENCES TABLE
+# ==========================================
+
 def create_career_preferences_table():
+
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -54,11 +146,69 @@ def create_career_preferences_table():
     connection.close()
 
 
+# ==========================================
+# INITIALIZE DATABASE
+# ==========================================
+
 def initialize_database():
-    """Initialize all database tables."""
+
     create_jobs_table()
     create_career_preferences_table()
 
+
+# ==========================================
+# DESCRIPTION METADATA HELPERS
+# ==========================================
+
+def get_description_metadata(
+    description,
+    source,
+    description_source=None,
+    description_status=None
+):
+
+    if description_source is None:
+
+        if source == "Demo":
+            description_source = "demo"
+
+        elif source and "RSS" in str(source).upper():
+            description_source = "rss"
+
+        else:
+            description_source = "unknown"
+
+    if description_status is None:
+
+        if description and str(description).strip():
+            description_status = "available"
+
+        else:
+            description_status = "unavailable"
+
+    return description_source, description_status
+
+
+# ==========================================
+# JOB METADATA HELPER
+# ==========================================
+
+def get_job_metadata(value):
+
+    if value is None:
+        return "Unknown"
+
+    value = str(value).strip()
+
+    if not value:
+        return "Unknown"
+
+    return value
+
+
+# ==========================================
+# INSERT JOB
+# ==========================================
 
 def insert_job(
     title,
@@ -69,73 +219,190 @@ def insert_job(
     url=None,
     source=None,
     posted_date=None,
-    collected_at=None
+    collected_at=None,
+    description_source=None,
+    description_status=None,
+    work_model=None,
+    seniority_level=None,
+    experience_required=None
 ):
+
+    (
+        description_source,
+        description_status
+    ) = get_description_metadata(
+        description,
+        source,
+        description_source,
+        description_status
+    )
+
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("""
         INSERT OR IGNORE INTO jobs (
-            title, company, location, job_type,
-            description, url, source, posted_date, collected_at
+            title,
+            company,
+            location,
+            job_type,
+            description,
+            url,
+            source,
+            posted_date,
+            collected_at,
+            description_source,
+            description_status,
+            work_model,
+            seniority_level,
+            experience_required
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
-        title, company, location, job_type,
-        description, url, source, posted_date, collected_at
+        title,
+        company,
+        location,
+        job_type,
+        description,
+        url,
+        source,
+        posted_date,
+        collected_at,
+        description_source,
+        description_status,
+        get_job_metadata(work_model),
+        get_job_metadata(seniority_level),
+        get_job_metadata(experience_required)
     ))
 
     connection.commit()
     connection.close()
 
 
+# ==========================================
+# GET ALL JOBS
+# ==========================================
+
 def get_all_jobs():
+
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("SELECT * FROM jobs")
+
     jobs = cursor.fetchall()
 
     connection.close()
+
     return jobs
 
 
+# ==========================================
+# REPLACE ALL JOBS
+# ==========================================
+
 def replace_all_jobs(jobs):
-    """Replace existing jobs with the supplied job records."""
+
+    """
+    Replace crawler job records.
+
+    Supports old 9, 10 and 11-column tuples,
+    as well as new 14-column records.
+    """
+
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("DELETE FROM jobs")
 
     for job in jobs:
+
         if isinstance(job, dict):
+
+            description = job.get("description")
+            source = job.get("source")
+
+            (
+                description_source,
+                description_status
+            ) = get_description_metadata(
+                description,
+                source,
+                job.get("description_source"),
+                job.get("description_status")
+            )
+
             values = (
                 job.get("title"),
                 job.get("company"),
                 job.get("location"),
                 job.get("job_type"),
-                job.get("description"),
+                description,
                 job.get("url"),
-                job.get("source"),
+                source,
                 job.get("posted_date"),
-                job.get("collected_at")
+                job.get("collected_at"),
+                description_source,
+                description_status,
+                get_job_metadata(job.get("work_model")),
+                get_job_metadata(job.get("seniority_level")),
+                get_job_metadata(job.get("experience_required"))
             )
+
         else:
-            values = tuple(job)
+
+            values = list(job)
+
+            # Support older database record formats.
+
+            if len(values) < 10:
+                values.extend([None] * (10 - len(values)))
+
+            if len(values) == 10:
+                values.append("unknown")
+
+            if len(values) < 14:
+                values.extend(
+                    ["Unknown"] * (14 - len(values))
+                )
+
+            if len(values) > 14:
+                values = values[:14]
+
+            values[11] = get_job_metadata(values[11])
+            values[12] = get_job_metadata(values[12])
+            values[13] = get_job_metadata(values[13])
 
         cursor.execute("""
             INSERT OR IGNORE INTO jobs (
-                title, company, location, job_type,
-                description, url, source, posted_date, collected_at
+                title,
+                company,
+                location,
+                job_type,
+                description,
+                url,
+                source,
+                posted_date,
+                collected_at,
+                description_source,
+                description_status,
+                work_model,
+                seniority_level,
+                experience_required
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, values)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, tuple(values))
 
     connection.commit()
     connection.close()
 
 
+# ==========================================
+# SEARCH JOBS
+# ==========================================
+
 def search_jobs(search_term):
+
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -155,12 +422,18 @@ def search_jobs(search_term):
     ))
 
     jobs = cursor.fetchall()
+
     connection.close()
 
     return jobs
 
 
+# ==========================================
+# FILTER JOBS BY TYPE
+# ==========================================
+
 def filter_jobs_by_type(job_type):
+
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -170,17 +443,28 @@ def filter_jobs_by_type(job_type):
     """, (f"%{job_type}%",))
 
     jobs = cursor.fetchall()
+
     connection.close()
 
     return jobs
 
 
+# ==========================================
+# SAVE CAREER PREFERENCES
+# ==========================================
+
 def save_career_preferences(preferences):
+
     connection = get_connection()
     cursor = connection.cursor()
 
     remote_preference = int(
-        bool(preferences.get("remote_preference", False))
+        bool(
+            preferences.get(
+                "remote_preference",
+                False
+            )
+        )
     )
 
     cursor.execute("""
@@ -205,21 +489,28 @@ def save_career_preferences(preferences):
     connection.close()
 
 
+# ==========================================
+# GET SAVED CAREER PREFERENCES
+# ==========================================
+
 def get_saved_career_preferences():
+
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("""
-        SELECT target_role,
-               preferred_location,
-               remote_preference,
-               job_type,
-               experience_level
+        SELECT
+            target_role,
+            preferred_location,
+            remote_preference,
+            job_type,
+            experience_level
         FROM career_preferences
         WHERE id = 1
     """)
 
     result = cursor.fetchone()
+
     connection.close()
 
     if result is None:

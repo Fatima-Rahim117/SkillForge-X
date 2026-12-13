@@ -90,7 +90,10 @@ def compare_skills(resume_skills, job_requirements):
     }
 
 
-def calculate_skill_match_percentage(resume_skills, job_requirements):
+def calculate_skill_match_percentage(
+    resume_skills,
+    job_requirements
+):
 
     normalized_resume = normalize_skill_list(resume_skills)
     normalized_job = normalize_skill_list(job_requirements)
@@ -116,40 +119,202 @@ def calculate_skill_match_percentage(resume_skills, job_requirements):
 
 def match_role_keywords(target_role, job_title):
 
-    target_keywords = normalize_skill_list(target_role.split())
-    job_keywords = normalize_skill_list(job_title.split())
-
-    if not target_keywords or not job_keywords:
+    if not target_role or not job_title:
         return False
 
+    target = clean_text(target_role).lower()
+    title = clean_text(job_title).lower()
+
+    target = re.sub(r"[^a-z0-9+#]+", " ", target)
+    title = re.sub(r"[^a-z0-9+#]+", " ", title)
+
+    target = " ".join(target.split())
+    title = " ".join(title.split())
+
+    if not target or not title:
+        return False
+
+    # Exact role phrase match.
+
+    if target in title:
+        return True
+
+    # Generic words should not create a false role match.
+
+    generic_words = {
+        "developer",
+        "engineer",
+        "intern",
+        "internship",
+        "junior",
+        "senior",
+        "trainee",
+        "entry",
+        "level",
+        "job",
+        "position"
+    }
+
+    target_words = target.split()
+
+    specific_words = [
+        word for word in target_words
+        if word not in generic_words
+    ]
+
+    title_words = set(title.split())
+
+    # Example:
+    # Python Developer requires Python in the job title.
+    # "Developer" alone is not enough.
+
+    if specific_words:
+
+        return all(
+            word in title_words
+            for word in specific_words
+        )
+
+    # For targets containing only generic role words,
+    # require a meaningful role phrase.
+
+    generic_role_phrases = {
+        "developer": ["developer"],
+        "engineer": ["engineer"],
+        "software engineer": [
+            "software engineer",
+            "software developer"
+        ]
+    }
+
+    phrases = generic_role_phrases.get(target, [])
+
     return any(
-        keyword in job_keywords
-        for keyword in target_keywords
+        phrase in title
+        for phrase in phrases
     )
+
+
+# ==========================================
+# SENIORITY NORMALIZATION
+# ==========================================
+
+def normalize_seniority(value):
+
+    if not value:
+        return "Unknown"
+
+    value = str(value).strip().lower()
+
+    if re.search(
+        r"\b(entry[- ]level|junior|intern|internship|"
+        r"graduate|trainee|fresher|beginner)\b",
+        value
+    ):
+        return "Entry-level"
+
+    if re.search(
+        r"\b(mid[- ]level|midlevel|intermediate|experienced)\b",
+        value
+    ):
+        return "Mid-level"
+
+    if re.search(
+        r"\b(senior|sr\.?|lead|principal|director)\b",
+        value
+    ):
+        return "Senior-level"
+
+    return "Unknown"
+
+
+# ==========================================
+# EXPERIENCE REQUIREMENT HELPERS
+# ==========================================
+
+def get_experience_year_range(experience_required):
+
+    if not experience_required:
+        return None
+
+    text = str(experience_required).lower()
+
+    range_match = re.search(
+        r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*(?:years?|yrs?)",
+        text
+    )
+
+    if range_match:
+
+        return (
+            int(range_match.group(1)),
+            int(range_match.group(2))
+        )
+
+    single_match = re.search(
+        r"(\d+)\+?\s*(?:years?|yrs?)",
+        text
+    )
+
+    if single_match:
+
+        years = int(single_match.group(1))
+
+        return (years, years)
+
+    return None
 
 
 # ==========================================
 # SENIORITY MATCHING
 # ==========================================
 
-def match_seniority(user_level, job_title):
+def match_seniority(
+    user_level,
+    job_title,
+    seniority_level="Unknown",
+    experience_required="Unknown"
+):
 
-    user_level = normalize_skill(user_level)
-    job_title = normalize_skill(job_title)
+    user_level = normalize_seniority(user_level)
 
-    seniority_keywords = {
-        "entry-level": ["junior", "entry-level", "intern", "trainee"],
-        "beginner": ["junior", "entry-level", "intern", "trainee"],
-        "experienced": ["senior", "lead", "principal", "experienced"]
-    }
+    if user_level == "Unknown":
+        return None
 
-    if user_level not in seniority_keywords:
-        return False
+    # First use explicitly extracted database metadata.
 
-    return any(
-        keyword in job_title
-        for keyword in seniority_keywords[user_level]
+    job_level = normalize_seniority(seniority_level)
+
+    # If metadata is unavailable, inspect the title.
+
+    if job_level == "Unknown":
+        job_level = normalize_seniority(job_title)
+
+    if job_level != "Unknown":
+
+        return user_level == job_level
+
+    # Use explicit experience requirements only when useful.
+
+    experience_range = get_experience_year_range(
+        experience_required
     )
+
+    if experience_range:
+
+        minimum_years, maximum_years = experience_range
+
+        if user_level == "Entry-level":
+
+            if minimum_years >= 3:
+                return False
+
+            if maximum_years <= 2:
+                return True
+
+    # Do not guess when there is not enough information.
+
+    return None
 
 
 # ==========================================
@@ -174,31 +339,75 @@ def match_job_preferences(preferences, job):
         job.get("job_type", "")
     )
 
-    remote_preference = preferences.get(
-        "remote_preference", False
+    remote_preference = bool(
+        preferences.get("remote_preference", False)
     )
 
-    is_remote = (
-        job_location == "remote"
-        or job_type == "remote"
-    )
+    work_model = str(
+        job.get("work_model") or "Unknown"
+    ).strip().lower()
 
-    if is_remote:
-        location_match = bool(remote_preference)
+    # --------------------------------------
+    # LOCATION MATCH
+    # --------------------------------------
 
-    elif preferred_location:
-        location_match = preferred_location in job_location
+    if (
+        not preferred_location
+        or not job_location
+        or job_location == "unknown"
+    ):
+
+        location_match = None
+
+    elif work_model == "remote":
+
+        # A remote job does not have to be in the
+        # user's preferred city.
+
+        location_match = None
 
     else:
-        location_match = True
 
-    remote_match = remote_preference or not is_remote
+        location_match = (
+            preferred_location in job_location
+        )
 
-    job_type_match = (
-        preferred_job_type in job_type
-        if preferred_job_type and job_type != "remote"
-        else True
-    )
+    # --------------------------------------
+    # REMOTE PREFERENCE MATCH
+    # --------------------------------------
+
+    if work_model == "unknown":
+
+        remote_match = None
+
+    elif work_model == "remote":
+
+        remote_match = remote_preference
+
+    else:
+
+        # Hybrid and on-site jobs are still valid
+        # options when remote work is only a preference.
+
+        remote_match = True
+
+    # --------------------------------------
+    # EMPLOYMENT TYPE MATCH
+    # --------------------------------------
+
+    if (
+        not preferred_job_type
+        or not job_type
+        or job_type == "unknown"
+    ):
+
+        job_type_match = None
+
+    else:
+
+        job_type_match = (
+            preferred_job_type == job_type
+        )
 
     return {
         "location_match": location_match,
@@ -226,8 +435,6 @@ def generate_relevant_evidence(
 
     required_skills = job.get("required_skills", [])
 
-    # Matched Skill Evidence
-
     matched_skill_evidence = []
 
     for skill in matched_skills:
@@ -245,8 +452,6 @@ def generate_relevant_evidence(
             "resume_evidence": original_resume_skill
         })
 
-    # Missing Skill Reasons
-
     missing_skill_reasons = []
 
     for skill in missing_skills:
@@ -258,8 +463,6 @@ def generate_relevant_evidence(
                 "but it was not found in the resume skills."
             )
         })
-
-    # Skill Status and Explanation
 
     if not description:
 
@@ -296,9 +499,6 @@ def generate_relevant_evidence(
             "Some required job skills were not found "
             "in the resume."
         )
-
-    # Job Description Evidence
-    # Search both matched and missing required skills.
 
     description_evidence = []
 
@@ -368,15 +568,15 @@ def match_job(resume_profile, preferences, job):
 
     seniority_match = match_seniority(
         preferences.get("experience_level", ""),
-        job.get("title", "")
+        job.get("title", ""),
+        job.get("seniority_level", "Unknown"),
+        job.get("experience_required", "Unknown")
     )
 
     preference_match = match_job_preferences(
         preferences,
         job
     )
-
-    # Generate Improved Evidence
 
     evidence = generate_relevant_evidence(
         resume_profile,
@@ -437,7 +637,6 @@ def extract_job_skills(description):
         )
 
         if re.search(pattern, text):
-
             extracted_skills.append(skill)
 
     return extracted_skills
@@ -455,6 +654,23 @@ def match_all_database_jobs(resume_profile, preferences):
 
     for job in database_jobs:
 
+        # Database columns:
+        # 0 id
+        # 1 title
+        # 2 company
+        # 3 location
+        # 4 job_type
+        # 5 description
+        # 6 url
+        # 7 source
+        # 8 posted_date
+        # 9 collected_at
+        # 10 description_source
+        # 11 description_status
+        # 12 work_model
+        # 13 seniority_level
+        # 14 experience_required
+
         job_data = {
             "id": job[0],
             "title": job[1],
@@ -462,8 +678,35 @@ def match_all_database_jobs(resume_profile, preferences):
             "location": job[3],
             "job_type": job[4],
             "description": job[5],
-            "required_skills": extract_job_skills(job[5])
+            "url": job[6] if len(job) > 6 else "",
+            "source": job[7] if len(job) > 7 else "",
+            "posted_date": job[8] if len(job) > 8 else "",
+            "collected_at": job[9] if len(job) > 9 else "",
+            "description_source": (
+                job[10] if len(job) > 10 and job[10]
+                else "unknown"
+            ),
+            "description_status": (
+                job[11] if len(job) > 11 and job[11]
+                else "unknown"
+            ),
+            "work_model": (
+                job[12] if len(job) > 12 and job[12]
+                else "Unknown"
+            ),
+            "seniority_level": (
+                job[13] if len(job) > 13 and job[13]
+                else "Unknown"
+            ),
+            "experience_required": (
+                job[14] if len(job) > 14 and job[14]
+                else "Unknown"
+            )
         }
+
+        job_data["required_skills"] = extract_job_skills(
+            job_data["description"]
+        )
 
         result = match_job(
             resume_profile,
@@ -495,6 +738,22 @@ def display_matching_results(matching_results):
         print("Job Title:", job["title"])
         print("Company:", job["company"])
         print("Location:", job["location"])
+        print("Employment Type:", job["job_type"])
+        print("Work Model:", job["work_model"])
+        print("Seniority:", job["seniority_level"])
+        print("Required Experience:", job["experience_required"])
+
+        print("Original URL:", job.get("url", ""))
+
+        print(
+            "Description Source:",
+            job.get("description_source", "unknown")
+        )
+
+        print(
+            "Description Status:",
+            job.get("description_status", "unknown")
+        )
 
         print("\nMatched Skills:", result["matched_skills"])
         print("Missing Skills:", result["missing_skills"])

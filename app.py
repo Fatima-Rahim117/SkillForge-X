@@ -20,7 +20,7 @@ from src.database import (
 
 
 # ==========================================
-# JOB DESCRIPTION CLEANER
+# HELPER FUNCTIONS
 # ==========================================
 
 class JobDescriptionCleaner(HTMLParser):
@@ -30,15 +30,12 @@ class JobDescriptionCleaner(HTMLParser):
         self.parts = []
 
     def handle_starttag(self, tag, attrs):
-
         if tag == "li":
             self.parts.append("\n• ")
-
         elif tag in ["p", "div", "h1", "h2", "h3", "br"]:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
-
         if tag in ["p", "div", "h1", "h2", "h3", "li"]:
             self.parts.append("\n")
 
@@ -49,23 +46,74 @@ class JobDescriptionCleaner(HTMLParser):
 def clean_job_description(description):
 
     if not description:
-        return "Job description was not provided by the job source."
+        return ""
 
     parser = JobDescriptionCleaner()
     parser.feed(str(description))
     parser.close()
 
     clean_text = "".join(parser.parts)
-
     clean_text = re.sub(r"[ \t]+", " ", clean_text)
     clean_text = re.sub(r"\n\s*\n+", "\n\n", clean_text)
 
-    clean_text = clean_text.strip()
+    return clean_text.strip()
 
-    if not clean_text:
-        return "Job description was not provided by the job source."
 
-    return clean_text
+def display_value(value):
+
+    if value is None:
+        return "Unknown"
+
+    value = str(value).strip()
+
+    if not value or value.lower() in ["none", "null", "unknown"]:
+        return "Unknown"
+
+    return value
+
+
+def match_label(value):
+
+    if value is True:
+        return "Yes"
+
+    if value is False:
+        return "No"
+
+    return "Unknown"
+
+
+def display_list(items):
+
+    if isinstance(items, list):
+        return "\n".join(str(item) for item in items)
+
+    if isinstance(items, str):
+        return items
+
+    return ""
+
+
+def get_percentage(value):
+
+    if value is None:
+        return "Unknown"
+
+    try:
+        return f"{float(value):.2f}%"
+    except (TypeError, ValueError):
+        return "Unknown"
+
+
+def get_effective_maximum(score, component):
+
+    applied_weights = score.get("applied_weights", {})
+    weight = applied_weights.get(component)
+
+    if weight is None:
+        return 0
+
+    return round(float(weight) * 100, 2)
 
 
 # ==========================================
@@ -102,7 +150,6 @@ if "jobs_crawled" not in st.session_state:
     with st.spinner("Fetching latest jobs..."):
 
         crawler_result = run_job_crawler()
-
         st.session_state["jobs_crawled"] = True
 
     st.success(
@@ -120,11 +167,25 @@ insert_job(
     "ABC Software House",
     "Rawalpindi",
     "Internship",
-    "Looking for a beginner Python developer.",
-    "https://example.com/python-intern",
+    (
+        "Demo job for testing SkillForge-X. "
+        "This sample listing is for a beginner-level "
+        "Python Developer Intern role at ABC Software House "
+        "in Rawalpindi. It is intended to demonstrate job "
+        "matching and scoring; it is not a verified live vacancy. "
+        "Required skills, responsibilities, qualifications, "
+        "and experience requirements are not specified "
+        "in this demo listing."
+    ),
+    "",
     "Demo",
     "2026-11-14",
-    "2026-11-14"
+    "2026-11-14",
+    description_source="demo",
+    description_status="demo",
+    work_model="Unknown",
+    seniority_level="Entry-level",
+    experience_required="Unknown"
 )
 
 
@@ -145,6 +206,15 @@ if saved_preferences is None:
         "job_type": "Internship",
         "experience_level": "Entry-level"
     }
+
+
+# Fill missing preference keys safely.
+
+saved_preferences.setdefault("target_role", "")
+saved_preferences.setdefault("preferred_location", "Rawalpindi")
+saved_preferences.setdefault("remote_preference", True)
+saved_preferences.setdefault("job_type", "Internship")
+saved_preferences.setdefault("experience_level", "Entry-level")
 
 
 with st.form("career_preferences_form"):
@@ -288,12 +358,11 @@ if uploaded_resume is not None:
 
     if result:
 
-        if result["status"] == "success":
+        if result.get("status") == "success":
 
             st.success("Resume AI Analysis Completed!")
 
             profile = st.session_state["resume_result"]["profile"]
-
 
             # ==========================================
             # REVIEW AND EDIT RESUME PROFILE
@@ -303,29 +372,28 @@ if uploaded_resume is not None:
 
             edited_education = st.text_area(
                 "Education",
-                value="\n".join(profile["education"])
+                value=display_list(profile.get("education", []))
             )
 
             edited_skills = st.text_area(
                 "Skills",
-                value="\n".join(profile["skills"])
+                value=display_list(profile.get("skills", []))
             )
 
             edited_projects = st.text_area(
                 "Projects",
-                value="\n".join(profile["projects"])
+                value=display_list(profile.get("projects", []))
             )
 
             edited_experience = st.text_area(
                 "Experience",
-                value="\n".join(profile["experience"])
+                value=display_list(profile.get("experience", []))
             )
 
             edited_certifications = st.text_area(
                 "Certifications",
-                value="\n".join(profile["certifications"])
+                value=display_list(profile.get("certifications", []))
             )
-
 
             # ==========================================
             # SAVE UPDATED RESUME PROFILE
@@ -354,10 +422,9 @@ if uploaded_resume is not None:
 
                 st.session_state["resume_result"]["profile"] = updated_profile
 
-                profile = st.session_state["resume_result"]["profile"]
-
                 st.success("Resume Profile Updated Successfully!")
 
+                st.rerun()
 
             # ==========================================
             # DISPLAY RESUME PROFILE
@@ -367,32 +434,32 @@ if uploaded_resume is not None:
 
             st.subheader("🎓 Education")
 
-            for item in profile["education"]:
+            for item in profile.get("education", []):
                 st.markdown(f"- {item}")
 
             st.subheader("💻 Skills")
 
-            for item in profile["skills"]:
+            for item in profile.get("skills", []):
                 st.markdown(f"- {item}")
 
             st.subheader("📁 Projects")
 
-            for item in profile["projects"]:
+            for item in profile.get("projects", []):
                 st.markdown(f"- {item}")
 
             st.subheader("💼 Experience")
 
-            for item in profile["experience"]:
+            for item in profile.get("experience", []):
                 st.markdown(f"- {item}")
 
             st.subheader("📜 Certifications")
 
-            for item in profile["certifications"]:
+            for item in profile.get("certifications", []):
                 st.markdown(f"- {item}")
 
             st.subheader("🤖 AI Resume Feedback")
 
-            st.info(result["feedback"])
+            st.info(result.get("feedback", "No feedback available."))
 
 
             # ==========================================
@@ -425,6 +492,22 @@ if uploaded_resume is not None:
 
 
                 # ==========================================
+                # DESCRIPTION SOURCE METADATA
+                # FALLBACK FOR OLDER JOB RECORDS
+                # ==========================================
+
+                description_metadata_by_url = {
+                    row[6]: {
+                        "description_source": row[10],
+                        "description_status": row[11],
+                        "database_source": row[7]
+                    }
+                    for row in get_all_jobs()
+                    if len(row) >= 12 and row[6]
+                }
+
+
+                # ==========================================
                 # DISPLAY MATCHING RESULTS
                 # ==========================================
 
@@ -441,14 +524,42 @@ if uploaded_resume is not None:
                         score = item["score_details"]
                         rank = item["rank"]
 
-                        with st.expander(
-                            f"Rank #{rank} | {job['title']} — {job['company']} "
-                            f"({score['final_score']}% Overall Match)"
-                        ):
+                        with st. expander(
+                      f"Rank #{rank} | {job['title']} — {job['company']} "
+                       f"({score['final_score']}% Overall Match)",
+                       expanded=True
+                           ):
 
-                            st.write("**Company:**", job["company"])
-                            st.write("**Location:**", job["location"])
-                            st.write("**Job Type:**", job["job_type"])
+                            # ==========================================
+                            # JOB DETAILS AND NEW METADATA
+                            # ==========================================
+
+                            st.write("**Company:**", job.get("company", "Unknown"))
+
+                            st.write(
+                                "**Location:**",
+                                display_value(job.get("location"))
+                            )
+
+                            st.write(
+                                "**Employment Type:**",
+                                display_value(job.get("job_type"))
+                            )
+
+                            st.write(
+                                "**Work Model:**",
+                                display_value(job.get("work_model"))
+                            )
+
+                            st.write(
+                                "**Seniority Level:**",
+                                display_value(job.get("seniority_level"))
+                            )
+
+                            st.write(
+                                "**Required Experience:**",
+                                display_value(job.get("experience_required"))
+                            )
 
 
                             # ==========================================
@@ -457,7 +568,7 @@ if uploaded_resume is not None:
 
                             st.metric(
                                 "Skill Match Percentage",
-                                f"{match['skill_match_percentage']}%"
+                                get_percentage(match.get("skill_match_percentage"))
                             )
 
 
@@ -474,7 +585,7 @@ if uploaded_resume is not None:
 
                             st.progress(
                                 min(
-                                    max(score["final_score"] / 100, 0.0),
+                                    max(float(score["final_score"]) / 100, 0.0),
                                     1.0
                                 )
                             )
@@ -487,32 +598,96 @@ if uploaded_resume is not None:
 
                                 st.metric(
                                     "Skill Score",
-                                    f"{score['skill_score']}%"
+                                    get_percentage(score.get("skill_score"))
                                 )
 
                                 st.metric(
                                     "Role Score",
-                                    f"{score['role_score']}%"
+                                    get_percentage(score.get("role_score"))
                                 )
 
                             with col2:
 
                                 st.metric(
                                     "Seniority Score",
-                                    f"{score['seniority_score']}%"
+                                    get_percentage(score.get("seniority_score"))
                                 )
 
                                 st.metric(
                                     "Preference Score",
-                                    f"{score['preference_score']}%"
+                                    get_percentage(score.get("preference_score"))
                                 )
 
+
+                            # ==========================================
+                            # DYNAMIC APPLIED WEIGHTS
+                            # ==========================================
+
+                            applied_weights = score.get("applied_weights", {})
+
+                            skill_max = get_effective_maximum(
+                                score, "skill_match"
+                            )
+
+                            role_max = get_effective_maximum(
+                                score, "role_match"
+                            )
+
+                            seniority_max = get_effective_maximum(
+                                score, "seniority_match"
+                            )
+
+                            preference_max = get_effective_maximum(
+                                score, "preference_match"
+                            )
+
+                            st.subheader("📊 Weighted Score Calculation")
+
+                            score_rows = [
+                                {
+                                    "Category": "Skills",
+                                    "Score": get_percentage(score.get("skill_score")),
+                                    "Original Weight": "50%",
+                                    "Applied Weight": f"{skill_max:.2f}%",
+                                    "Weighted Points": score.get("skill_weighted", 0)
+                                },
+                                {
+                                    "Category": "Role",
+                                    "Score": get_percentage(score.get("role_score")),
+                                    "Original Weight": "20%",
+                                    "Applied Weight": f"{role_max:.2f}%",
+                                    "Weighted Points": score.get("role_weighted", 0)
+                                },
+                                {
+                                    "Category": "Seniority",
+                                    "Score": get_percentage(score.get("seniority_score")),
+                                    "Original Weight": "15%",
+                                    "Applied Weight": f"{seniority_max:.2f}%",
+                                    "Weighted Points": score.get("seniority_weighted", 0)
+                                },
+                                {
+                                    "Category": "Preferences",
+                                    "Score": get_percentage(score.get("preference_score")),
+                                    "Original Weight": "15%",
+                                    "Applied Weight": f"{preference_max:.2f}%",
+                                    "Weighted Points": score.get("preference_weighted", 0)
+                                }
+                            ]
+
+                            st.table(score_rows)
+
                             st.caption(
-                                f"Weighted Points: "
-                                f"Skills {score['skill_weighted']} | "
-                                f"Role {score['role_weighted']} | "
-                                f"Seniority {score['seniority_weighted']} | "
-                                f"Preferences {score['preference_weighted']}"
+                                "Applied weights are adjusted proportionally when "
+                                "a category cannot be evaluated because information is Unknown."
+                            )
+
+                            st.write(
+                                "**Final Calculation:** "
+                                f"{score.get('skill_weighted', 0)} + "
+                                f"{score.get('role_weighted', 0)} + "
+                                f"{score.get('seniority_weighted', 0)} + "
+                                f"{score.get('preference_weighted', 0)} "
+                                f"= **{score.get('final_score', 0)}%**"
                             )
 
 
@@ -523,41 +698,75 @@ if uploaded_resume is not None:
                             st.subheader("💡 Why This Score?")
 
                             st.write(
-                                f"**Skills:** {score['skill_score']}% "
-                                f"match contributes "
-                                f"{score['skill_weighted']} out of 50 points."
+                                f"**Skills:** {get_percentage(score.get('skill_score'))} "
+                                f"match contributes {score['skill_weighted']} "
+                                f"out of {skill_max} effective points."
                             )
+
+                            role_match = match.get("role_match")
+
+                            if role_match is True:
+                                role_explanation = "Your target role matches this job title."
+                            elif role_match is False:
+                                role_explanation = "Your target role does not match this job title."
+                            else:
+                                role_explanation = "Role matching information is unavailable."
 
                             st.write(
-                                f"**Role:** "
-                                f"{'Your target role matches this job title.' if match['role_match'] else 'Your target role does not match this job title.'} "
-                                f"Contribution: {score['role_weighted']} out of 20 points."
+                                f"**Role:** {role_explanation} "
+                                f"Contribution: {score['role_weighted']} "
+                                f"out of {role_max} effective points."
                             )
+
+
+                            seniority_match = match.get("seniority_match")
+
+                            if seniority_match is True:
+                                seniority_explanation = (
+                                    "The job seniority matches your experience level."
+                                )
+                            elif seniority_match is False:
+                                seniority_explanation = (
+                                    "The job seniority does not match your experience level."
+                                )
+                            else:
+                                seniority_explanation = (
+                                    "Seniority matching could not be determined "
+                                    "because the required information is unavailable."
+                                )
 
                             st.write(
-                                f"**Seniority:** "
-                                f"{'The job seniority matches your experience level.' if match['seniority_match'] else 'The job seniority does not match your experience level.'} "
-                                f"Contribution: {score['seniority_weighted']} out of 15 points."
+                                f"**Seniority:** {seniority_explanation} "
+                                f"Contribution: {score['seniority_weighted']} "
+                                f"out of {seniority_max} effective points."
                             )
 
-                            preferences_match = match["preference_match"]
+
+                            # ==========================================
+                            # PREFERENCE EXPLANATION
+                            # ==========================================
+
+                            preferences_match = match.get(
+                                "preference_match", {}
+                            )
 
                             preference_reasons = []
 
-                            if preferences_match["location_match"]:
-                                preference_reasons.append("Location matches")
-                            else:
-                                preference_reasons.append("Location does not match")
+                            location_match = preferences_match.get("location_match")
+                            remote_match = preferences_match.get("remote_match")
+                            job_type_match = preferences_match.get("job_type_match")
 
-                            if preferences_match["remote_match"]:
-                                preference_reasons.append("Remote preference matches")
-                            else:
-                                preference_reasons.append("Remote preference does not match")
+                            preference_reasons.append(
+                                f"Location: {match_label(location_match)}"
+                            )
 
-                            if preferences_match["job_type_match"]:
-                                preference_reasons.append("Job type matches")
-                            else:
-                                preference_reasons.append("Job type does not match")
+                            preference_reasons.append(
+                                f"Work model: {match_label(remote_match)}"
+                            )
+
+                            preference_reasons.append(
+                                f"Employment type: {match_label(job_type_match)}"
+                            )
 
                             st.write(
                                 "**Preferences:** "
@@ -566,11 +775,17 @@ if uploaded_resume is not None:
 
                             st.write(
                                 f"Preference contribution: "
-                                f"{score['preference_weighted']} out of 15 points."
+                                f"{score['preference_weighted']} "
+                                f"out of {preference_max} effective points."
                             )
 
+
+                            # ==========================================
+                            # FINAL SCORE CALCULATION
+                            # ==========================================
+
                             st.info(
-                                f"Final calculation: "
+                                "Final calculation: "
                                 f"{score['skill_weighted']} + "
                                 f"{score['role_weighted']} + "
                                 f"{score['seniority_weighted']} + "
@@ -578,16 +793,16 @@ if uploaded_resume is not None:
                                 f"= {score['final_score']}%"
                             )
 
-                            st.divider()
-
 
                             # ==========================================
                             # PATCH 9: MATCHED SKILLS
                             # ==========================================
 
+                            st.divider()
+
                             st.write("**Matched Skills:**")
 
-                            if match["matched_skills"]:
+                            if match.get("matched_skills"):
 
                                 st.success(
                                     ", ".join(match["matched_skills"])
@@ -603,7 +818,7 @@ if uploaded_resume is not None:
 
                             st.write("**Missing Skills:**")
 
-                            if match["missing_skills"]:
+                            if match.get("missing_skills"):
 
                                 st.warning(
                                     ", ".join(match["missing_skills"])
@@ -614,7 +829,7 @@ if uploaded_resume is not None:
 
 
                             # ==========================================
-                            # PATCH 11: IMPROVED RELEVANT EVIDENCE
+                            # PATCH 11: RELEVANT EVIDENCE
                             # ==========================================
 
                             st.divider()
@@ -626,19 +841,15 @@ if uploaded_resume is not None:
                             )
 
                             skill_status = evidence.get(
-                                "skill_status",
-                                ""
+                                "skill_status", ""
                             )
 
                             skill_status_reason = evidence.get(
-                                "skill_status_reason",
-                                ""
+                                "skill_status_reason", ""
                             )
 
 
-                            # ==========================================
                             # MATCHED SKILL EVIDENCE
-                            # ==========================================
 
                             st.write("**Matched Skill Evidence:**")
 
@@ -676,9 +887,7 @@ if uploaded_resume is not None:
                                 )
 
 
-                            # ==========================================
                             # MISSING SKILL REASONS
-                            # ==========================================
 
                             st.write("**Missing Skill Reasons:**")
 
@@ -721,9 +930,7 @@ if uploaded_resume is not None:
                                 st.success("No missing skills detected.")
 
 
-                            # ==========================================
                             # JOB DESCRIPTION EVIDENCE
-                            # ==========================================
 
                             st.write("**Job Description Evidence:**")
 
@@ -762,9 +969,7 @@ if uploaded_resume is not None:
                                 )
 
 
-                            # ==========================================
                             # SKILL ANALYSIS STATUS
-                            # ==========================================
 
                             st.write("**Skill Analysis Status:**")
 
@@ -778,88 +983,264 @@ if uploaded_resume is not None:
 
                             else:
 
-                                st.info(skill_status_reason)
+                                st.info(
+                                    skill_status_reason or "Skill analysis status unavailable."
+                                )
 
 
                             # ==========================================
-                            # PATCH 9: ROLE MATCHING
+                            # ROLE AND SENIORITY MATCH DISPLAY
                             # ==========================================
 
-                            st.write(
-                                "**Role Match:**",
-                                "Yes" if match["role_match"] else "No"
-                            )
+                            st.write("**Role Match:**", match_label(role_match))
 
                             st.write(
                                 "**Seniority Match:**",
-                                "Yes" if match["seniority_match"] else "No"
+                                match_label(seniority_match)
                             )
 
 
                             # ==========================================
-                            # PATCH 9: PREFERENCE MATCHING
+                            # PREFERENCE MATCHING DISPLAY
                             # ==========================================
 
                             st.write("**Preference Matching:**")
 
-                            preferences_match = match["preference_match"]
-
                             st.write(
                                 "Location Match:",
-                                "Yes" if preferences_match["location_match"] else "No"
+                                match_label(location_match)
                             )
 
                             st.write(
-                                "Remote Match:",
-                                "Yes" if preferences_match["remote_match"] else "No"
+                                "Work Model Match:",
+                                match_label(remote_match)
                             )
 
                             st.write(
-                                "Job Type Match:",
-                                "Yes" if preferences_match["job_type_match"] else "No"
+                                "Employment Type Match:",
+                                match_label(job_type_match)
                             )
 
 
                             # ==========================================
-                            # CLEAN JOB DESCRIPTION
+                            # IMPROVED JOB DESCRIPTION DISPLAY
                             # ==========================================
+
+                            raw_description = job.get("description", "")
 
                             clean_description = clean_job_description(
-                                job.get("description", "")
+                                raw_description
                             )
 
-                            st.write("**Job Description:**")
+                            job_url = str(
+                                job.get("url") or ""
+                            ).strip()
 
-                            if clean_description.startswith(
-                                "Job description was not provided"
-                            ):
+                            metadata = description_metadata_by_url.get(
+                                job_url,
+                                {}
+                            )
 
-                                st.info(clean_description)
+                            description_source = (
+                                job.get("description_source")
+                                or metadata.get("description_source")
+                                or "unknown"
+                            )
 
-                            elif len(clean_description) > 600:
+                            description_status = (
+                                job.get("description_status")
+                                or metadata.get("description_status")
+                                or "unknown"
+                            )
 
-                                st.markdown(
-                                    clean_description[:600] + "..."
+                            database_source = (
+                                job.get("source")
+                                or metadata.get("database_source")
+                                or ""
+                            )
+
+                            is_demo_job = (
+                                str(description_source).lower() == "demo"
+                                or str(database_source).lower() == "demo"
+                                or job.get("company") == "ABC Software House"
+                            )
+
+                            st.divider()
+
+                            st.subheader("📄 Job Description")
+
+
+                            # DESCRIPTION SOURCE
+
+                            if is_demo_job:
+
+                                st.info(
+                                    "Description Source: SkillForge-X Demo Job"
                                 )
 
-                                with st.expander("Show Full Job Description"):
+                            elif description_source == "original_page":
 
-                                    st.markdown(clean_description)
+                                st.success(
+                                    "Description Source: Original Job Posting"
+                                )
+
+                            elif description_source == "rss":
+
+                                st.info(
+                                    "Description Source: RSS Summary"
+                                )
 
                             else:
 
-                                st.markdown(clean_description)
+                                st.info(
+                                    "Description Source: Not verified"
+                                )
 
-                            if job.get("url"):
+
+                            # DESCRIPTION STATUS
+
+                            if description_status == "rss_only_blocked_403":
+
+                                st.warning(
+                                    "The original job website blocked automated access "
+                                    "(HTTP 403). Only the available RSS summary is shown. "
+                                    "The complete original description could not be retrieved."
+                                )
+
+                            elif description_status == "rss_only_http_error":
+
+                                st.warning(
+                                    "The original job webpage returned an HTTP error. "
+                                    "Only the available RSS summary is shown."
+                                )
+
+                            elif description_status == "rss_only_unavailable":
+
+                                st.warning(
+                                    "The original webpage could not be accessed. "
+                                    "Only the available RSS summary is shown."
+                                )
+
+                            elif description_status == "original_page_fetched":
+
+                                st.success(
+                                    "Description successfully retrieved "
+                                    "from the original job webpage."
+                                )
+
+                            elif description_status == "unavailable":
+
+                                st.warning(
+                                    "No job description is available from the source."
+                                )
+
+                            elif is_demo_job:
+
+                                st.info(
+                                    "This is a sample listing for application testing, "
+                                    "not a verified live vacancy."
+                                )
+
+
+                            # ==========================================
+                            # 600 CHARACTER PREVIEW
+                            # ==========================================
+
+                            description_available = bool(
+                                raw_description and clean_description
+                            )
+
+                            preview_limit = 600
+
+                            if description_available:
+
+                                if len(clean_description) > preview_limit:
+
+                                    preview = clean_description[:preview_limit]
+
+                                    if " " in preview:
+                                        preview = preview.rsplit(" ", 1)[0]
+
+                                    remaining_description = (
+                                        clean_description[len(preview):].strip()
+                                    )
+
+                                    st.markdown(preview + "...")
+
+                                    with st.expander(
+                                        "📖 Show Full Job Description"
+                                    ):
+
+                                        if remaining_description:
+
+                                            st.markdown(
+                                                remaining_description
+                                            )
+
+                                        else:
+
+                                            st.info(
+                                                "No additional description is available."
+                                            )
+
+                                else:
+
+                                    st.markdown(clean_description)
+
+                                    with st.expander(
+                                        "📖 Show Full Job Description"
+                                    ):
+
+                                        st.info(
+                                            "The available source provided only "
+                                            "this description. No additional details "
+                                            "are available."
+                                        )
+
+                            else:
+
+                                st.info(
+                                    "Job description was not provided by the job source."
+                                )
+
+                                with st.expander(
+                                    "📖 Show Full Job Description"
+                                ):
+
+                                    st.warning(
+                                        "Full job description is unavailable."
+                                    )
+
+
+                            # ==========================================
+                            # ORIGINAL JOB POSTING LINK
+                            # ==========================================
+
+                            if is_demo_job:
+
+                                st.info(
+                                    "Original Job Posting Unavailable (Demo)."
+                                )
+
+                            elif job_url.lower().startswith(
+                                ("https://", "http://")
+                            ):
 
                                 st.markdown(
-                                    f"[View Original Job Posting]({job['url']})"
+                                    f"[🔗 View Original Job Posting]({job_url})"
+                                )
+
+                            else:
+
+                                st.info(
+                                    "Original job posting link is unavailable."
                                 )
 
 
                 else:
 
                     st.info("No matching jobs found.")
+
 
             except Exception as e:
 
@@ -885,10 +1266,28 @@ jobs = get_all_jobs()
 
 for job in jobs:
 
-    st.write("Job Title:", job[1])
-    st.write("Company:", job[2])
-    st.write("Location:", job[3])
-    st.write("Job Type:", job[4])
+    st.write("**Job Title:**", job[1])
+    st.write("**Company:**", job[2])
+    st.write("**Location:**", display_value(job[3]))
+    st.write("**Employment Type:**", display_value(job[4]))
+
+    # Correct metadata column positions
+
+    st.write(
+        "**Work Model:**",
+        display_value(job[12] if len(job) > 12 else None)
+    )
+
+    st.write(
+        "**Seniority Level:**",
+        display_value(job[13] if len(job) > 13 else None)
+    )
+
+    st.write(
+        "**Required Experience:**",
+        display_value(job[14] if len(job) > 14 else None)
+    )
+
     st.write("---")
 
 
