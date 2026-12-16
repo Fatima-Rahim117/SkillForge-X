@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from datetime import datetime, timedelta
 
-from src.database import replace_all_jobs
+from src.database import replace_all_jobs, insert_job, get_all_jobs
 
 
 logging.basicConfig(
@@ -968,12 +968,20 @@ def is_relevant_job(title):
         for keyword in keywords
     )
 
-
 # ==========================================
 # SAVE JOBS TO DATABASE
 # ==========================================
 
+LAST_SAVE_STATS = {
+    "saved_jobs": 0,
+    "duplicate_jobs_skipped": 0,
+    "database_total_jobs": 0
+}
+
+
 def save_jobs_to_database(jobs):
+
+    global LAST_SAVE_STATS
 
     collected_at = datetime.now().isoformat()
 
@@ -1026,7 +1034,6 @@ def save_jobs_to_database(jobs):
         )
 
         if url in seen_urls or job_key in seen_jobs:
-
             duplicate_jobs += 1
             continue
 
@@ -1045,12 +1052,10 @@ def save_jobs_to_database(jobs):
             "experience_required": description_result["experience_required"],
             "description": job.get("description", ""),
             "description_source": job.get(
-                "description_source",
-                "rss"
+                "description_source", "rss"
             ),
             "description_status": job.get(
-                "description_status",
-                "rss_only"
+                "description_status", "rss_only"
             ),
             "url": url,
             "source": "RemoteFirstJobs RSS",
@@ -1061,27 +1066,43 @@ def save_jobs_to_database(jobs):
         if len(valid_jobs) == MAX_JOBS_TO_SAVE:
             break
 
-    if not valid_jobs:
+    saved_count = 0
 
-        logger.warning(
-            "No valid jobs found. Existing jobs were kept."
-        )
+    for job in valid_jobs:
+        inserted = insert_job(**job)
+        saved_count += inserted
 
-        return 0
-
-    replace_all_jobs(valid_jobs)
-
-    logger.info(
-        "Jobs Saved: %s",
-        len(valid_jobs)
+    total_duplicates = (
+        duplicate_jobs
+        + (len(valid_jobs) - saved_count)
     )
+
+    database_total = len(get_all_jobs())
+
+    LAST_SAVE_STATS = {
+        "saved_jobs": saved_count,
+        "duplicate_jobs_skipped": total_duplicates,
+        "database_total_jobs": database_total
+    }
+
+    logger.info("New Jobs Saved: %s", saved_count)
 
     logger.info(
         "Duplicate Jobs Skipped: %s",
-        duplicate_jobs
+        total_duplicates
     )
 
-    return len(valid_jobs)
+    logger.info(
+        "Total Jobs in Database: %s",
+        database_total
+    )
+
+    if not valid_jobs:
+        logger.warning(
+            "No valid new jobs found. Existing jobs were kept."
+        )
+
+    return saved_count
 
 
 # ==========================================
@@ -1126,15 +1147,35 @@ def run_job_crawler():
         "total_jobs": len(jobs),
         "fresh_jobs": len(fresh_jobs),
         "relevant_jobs": len(relevant_jobs),
-        "saved_jobs": saved_count
+        "saved_jobs": saved_count,
+        "duplicate_jobs_skipped": LAST_SAVE_STATS[
+            "duplicate_jobs_skipped"
+        ],
+        "database_total_jobs": LAST_SAVE_STATS[
+            "database_total_jobs"
+        ]
     }
-
 
 if __name__ == "__main__":
 
     result = run_job_crawler()
 
-    print("Total Jobs:", result["total_jobs"])
+    print("\n========== CRAWLER REPORT ==========")
+
+    print("RSS Jobs Fetched:", result["total_jobs"])
     print("Fresh Jobs:", result["fresh_jobs"])
     print("Relevant IT Jobs:", result["relevant_jobs"])
-    print("Jobs Saved:", result["saved_jobs"])
+
+    print("New Jobs Saved:", result["saved_jobs"])
+
+    print(
+        "Duplicate Jobs Skipped:",
+        result["duplicate_jobs_skipped"]
+    )
+
+    print(
+        "Total Jobs in Database:",
+        result["database_total_jobs"]
+    )
+
+    print("====================================")

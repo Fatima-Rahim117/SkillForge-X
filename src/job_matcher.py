@@ -66,6 +66,242 @@ def clean_text(text):
 
 
 # ==========================================
+# PATCH 12: SKILL KEYWORD DATABASE
+# ==========================================
+
+SKILL_KEYWORDS = [
+    "python",
+    "sql",
+    "java",
+    "javascript",
+    "typescript",
+    "c++",
+    "go",
+    "machine learning",
+    "deep learning",
+    "data analysis",
+    "excel",
+    "power bi",
+    "tableau",
+    "aws",
+    "azure",
+    "docker",
+    "kubernetes",
+    "git",
+    "github",
+    "rest api",
+    "rest apis",
+    "graphql",
+    "pandas",
+    "numpy",
+    "scikit-learn",
+    "microsoft word",
+    "microsoft excel",
+    "powerpoint",
+    "microsoft office",
+    "communication",
+    "teamwork",
+    "problem solving",
+    "leadership",
+    "time management",
+    "patience",
+    "empathy",
+    "active listening",
+    "teaching",
+    "lesson planning",
+    "classroom management",
+    "psychological assessment",
+    "case history taking",
+    "counseling",
+    "child behavior management",
+    "autism spectrum disorder",
+    "asd support",
+    "mathematics",
+
+    # ThoughtSpot / Data skills
+    "thoughtspot",
+    "liveboards",
+    "worksheets",
+    "answers",
+    "views",
+    "complex queries",
+    "joins",
+    "ctes",
+    "query optimization",
+    "data modelling",
+    "data modeling",
+    "dimensional modelling",
+    "dimensional modeling",
+    "star schema",
+    "snowflake schema",
+    "snowflake",
+    "databricks",
+    "tml",
+    "embedded analytics",
+    "bfsi",
+    "agile",
+    "ci/cd"
+]
+
+
+# ==========================================
+# PATCH 12: REQUIRED / PREFERRED DETECTION
+# ==========================================
+
+REQUIRED_MARKERS = [
+    "mandatory technical skills",
+    "mandatory skills",
+    "required technical skills",
+    "required skills",
+    "requirements",
+    "must have",
+    "must-have",
+    "essential skills"
+]
+
+PREFERRED_MARKERS = [
+    "preferred technical skills",
+    "preferred skills",
+    "desired skills",
+    "nice to have",
+    "nice-to-have",
+    "good to have",
+    "good-to-have",
+    "bonus skills",
+    "optional skills"
+]
+
+
+def find_skill_category(text, skill_position):
+
+    markers = []
+
+    for marker in REQUIRED_MARKERS:
+
+        for match in re.finditer(
+            re.escape(marker),
+            text,
+            re.IGNORECASE
+        ):
+
+            markers.append({
+                "position": match.start(),
+                "category": "required"
+            })
+
+    for marker in PREFERRED_MARKERS:
+
+        for match in re.finditer(
+            re.escape(marker),
+            text,
+            re.IGNORECASE
+        ):
+
+            markers.append({
+                "position": match.start(),
+                "category": "preferred"
+            })
+
+    previous_markers = [
+        marker for marker in markers
+        if marker["position"] < skill_position
+    ]
+
+    if not previous_markers:
+        return "unclassified"
+
+    latest_marker = max(
+        previous_markers,
+        key=lambda item: item["position"]
+    )
+
+    return latest_marker["category"]
+
+
+def extract_job_skill_analysis(description):
+
+    if not isinstance(description, str):
+        description = ""
+
+    text = clean_text(description).lower()
+
+    result = {
+        "required_skills": [],
+        "preferred_skills": [],
+        "unclassified_skills": [],
+        "skill_priorities": {}
+    }
+
+    if not text:
+        return result
+
+    for skill in SKILL_KEYWORDS:
+
+        pattern = (
+            r"(?<!\w)"
+            + re.escape(skill)
+            + r"(?!\w)"
+        )
+
+        matches = list(re.finditer(pattern, text))
+
+        # Do not treat "Snowflake" inside
+        # "Snowflake Schema" as a separate skill.
+
+        if skill == "snowflake":
+
+            matches = [
+                match for match in matches
+                if not re.match(
+                    r"\s+schema\b",
+                    text[match.end():]
+                )
+            ]
+
+        if not matches:
+            continue
+
+        categories = []
+
+        for match in matches:
+
+            category = find_skill_category(
+                text,
+                match.start()
+            )
+
+            categories.append(category)
+
+        if "required" in categories:
+
+            category = "required"
+            priority = "High"
+
+            result["required_skills"].append(skill)
+
+        elif "preferred" in categories:
+
+            category = "preferred"
+            priority = "Medium"
+
+            result["preferred_skills"].append(skill)
+
+        else:
+
+            category = "unclassified"
+            priority = "Low"
+
+            result["unclassified_skills"].append(skill)
+
+        result["skill_priorities"][skill] = {
+            "category": category,
+            "priority": priority
+        }
+
+    return result
+
+
+# ==========================================
 # SKILL COMPARISON
 # ==========================================
 
@@ -134,12 +370,8 @@ def match_role_keywords(target_role, job_title):
     if not target or not title:
         return False
 
-    # Exact role phrase match.
-
     if target in title:
         return True
-
-    # Generic words should not create a false role match.
 
     generic_words = {
         "developer",
@@ -164,19 +396,12 @@ def match_role_keywords(target_role, job_title):
 
     title_words = set(title.split())
 
-    # Example:
-    # Python Developer requires Python in the job title.
-    # "Developer" alone is not enough.
-
     if specific_words:
 
         return all(
             word in title_words
             for word in specific_words
         )
-
-    # For targets containing only generic role words,
-    # require a meaningful role phrase.
 
     generic_role_phrases = {
         "developer": ["developer"],
@@ -281,11 +506,7 @@ def match_seniority(
     if user_level == "Unknown":
         return None
 
-    # First use explicitly extracted database metadata.
-
     job_level = normalize_seniority(seniority_level)
-
-    # If metadata is unavailable, inspect the title.
 
     if job_level == "Unknown":
         job_level = normalize_seniority(job_title)
@@ -293,8 +514,6 @@ def match_seniority(
     if job_level != "Unknown":
 
         return user_level == job_level
-
-    # Use explicit experience requirements only when useful.
 
     experience_range = get_experience_year_range(
         experience_required
@@ -311,8 +530,6 @@ def match_seniority(
 
             if maximum_years <= 2:
                 return True
-
-    # Do not guess when there is not enough information.
 
     return None
 
@@ -347,10 +564,6 @@ def match_job_preferences(preferences, job):
         job.get("work_model") or "Unknown"
     ).strip().lower()
 
-    # --------------------------------------
-    # LOCATION MATCH
-    # --------------------------------------
-
     if (
         not preferred_location
         or not job_location
@@ -361,9 +574,6 @@ def match_job_preferences(preferences, job):
 
     elif work_model == "remote":
 
-        # A remote job does not have to be in the
-        # user's preferred city.
-
         location_match = None
 
     else:
@@ -371,10 +581,6 @@ def match_job_preferences(preferences, job):
         location_match = (
             preferred_location in job_location
         )
-
-    # --------------------------------------
-    # REMOTE PREFERENCE MATCH
-    # --------------------------------------
 
     if work_model == "unknown":
 
@@ -386,14 +592,7 @@ def match_job_preferences(preferences, job):
 
     else:
 
-        # Hybrid and on-site jobs are still valid
-        # options when remote work is only a preference.
-
         remote_match = True
-
-    # --------------------------------------
-    # EMPLOYMENT TYPE MATCH
-    # --------------------------------------
 
     if (
         not preferred_job_type
@@ -417,6 +616,105 @@ def match_job_preferences(preferences, job):
 
 
 # ==========================================
+# PATCH 12: SKILLS GAP ANALYSIS
+# ==========================================
+
+def generate_skills_gap_analysis(
+    resume_profile,
+    skill_analysis,
+    matched_skills,
+    missing_skills
+):
+
+    resume_skills = normalize_skill_list(
+        resume_profile.get("skills", [])
+    )
+
+    priorities = skill_analysis.get(
+        "skill_priorities", {}
+    )
+
+    result = {
+        "high_priority": [],
+        "medium_priority": [],
+        "low_priority": [],
+        "required_skills": [],
+        "preferred_skills": [],
+        "unclassified_skills": [],
+        "weak_skills": [],
+        "weak_skill_analysis": "Not available",
+        "classification_status": "Available"
+    }
+
+    for skill in skill_analysis.get("required_skills", []):
+
+        result["required_skills"].append(skill)
+
+    for skill in skill_analysis.get("preferred_skills", []):
+
+        result["preferred_skills"].append(skill)
+
+    for skill in skill_analysis.get("unclassified_skills", []):
+
+        result["unclassified_skills"].append(skill)
+
+    for skill in missing_skills:
+
+        details = priorities.get(
+            skill,
+            {
+                "category": "unclassified",
+                "priority": "Low"
+            }
+        )
+
+        gap_item = {
+            "skill": skill,
+            "category": details["category"],
+            "priority": details["priority"],
+            "reason": "This skill was not found in the resume."
+        }
+
+        if details["priority"] == "High":
+
+            result["high_priority"].append(gap_item)
+
+        elif details["priority"] == "Medium":
+
+            result["medium_priority"].append(gap_item)
+
+        else:
+
+            result["low_priority"].append(gap_item)
+
+    # Resume parser does not currently provide reliable
+    # proficiency levels. Therefore, do not guess weak skills.
+
+    if not resume_skills:
+
+        result["weak_skill_analysis"] = (
+            "Weak skills cannot be evaluated because "
+            "resume skills are unavailable."
+        )
+
+    else:
+
+        result["weak_skill_analysis"] = (
+            "Weak skills cannot be confirmed because "
+            "the resume does not provide verified proficiency levels."
+        )
+
+    if not skill_analysis.get("required_skills") and not skill_analysis.get("preferred_skills"):
+
+        result["classification_status"] = (
+            "Required and Preferred categories were not clearly "
+            "specified in the available job description."
+        )
+
+    return result
+
+
+# ==========================================
 # PATCH 11: IMPROVED RELEVANT EVIDENCE
 # ==========================================
 
@@ -433,7 +731,10 @@ def generate_relevant_evidence(
         job.get("description", "")
     )
 
-    required_skills = job.get("required_skills", [])
+    identified_skills = job.get(
+        "identified_skills",
+        []
+    )
 
     matched_skill_evidence = []
 
@@ -456,11 +757,25 @@ def generate_relevant_evidence(
 
     for skill in missing_skills:
 
+        details = job.get(
+            "skill_priorities", {}
+        ).get(
+            skill,
+            {
+                "category": "unclassified",
+                "priority": "Low"
+            }
+        )
+
         missing_skill_reasons.append({
             "skill": skill,
             "reason": (
-                "This job requires this skill, "
-                "but it was not found in the resume skills."
+                "This skill was not found in the resume. "
+                "Category: "
+                + details["category"]
+                + ". Priority: "
+                + details["priority"]
+                + "."
             )
         })
 
@@ -473,7 +788,7 @@ def generate_relevant_evidence(
             "Required skills could not be identified."
         )
 
-    elif not required_skills:
+    elif not identified_skills:
 
         skill_status = "no_supported_skills"
 
@@ -496,7 +811,7 @@ def generate_relevant_evidence(
         skill_status = "missing_skills_found"
 
         skill_status_reason = (
-            "Some required job skills were not found "
+            "Some identified job skills were not found "
             "in the resume."
         )
 
@@ -509,7 +824,7 @@ def generate_relevant_evidence(
             description
         )
 
-        for skill in required_skills:
+        for skill in identified_skills:
 
             pattern = (
                 r"(?<!\w)"
@@ -549,7 +864,10 @@ def match_job(resume_profile, preferences, job):
 
     resume_skills = resume_profile.get("skills", [])
 
-    job_requirements = job.get("required_skills", [])
+    job_requirements = job.get(
+        "identified_skills",
+        job.get("required_skills", [])
+    )
 
     skill_comparison = compare_skills(
         resume_skills,
@@ -585,6 +903,13 @@ def match_job(resume_profile, preferences, job):
         skill_comparison["missing_skills"]
     )
 
+    skills_gap = generate_skills_gap_analysis(
+        resume_profile,
+        job,
+        skill_comparison["matched_skills"],
+        skill_comparison["missing_skills"]
+    )
+
     return {
         "matched_skills": skill_comparison["matched_skills"],
         "missing_skills": skill_comparison["missing_skills"],
@@ -592,7 +917,8 @@ def match_job(resume_profile, preferences, job):
         "role_match": role_match,
         "seniority_match": seniority_match,
         "preference_match": preference_match,
-        "relevant_evidence": evidence
+        "relevant_evidence": evidence,
+        "skills_gap_analysis": skills_gap
     }
 
 
@@ -602,44 +928,13 @@ def match_job(resume_profile, preferences, job):
 
 def extract_job_skills(description):
 
-    if not isinstance(description, str):
-        return []
+    analysis = extract_job_skill_analysis(description)
 
-    text = clean_text(description).lower()
-
-    skill_keywords = [
-        "python", "sql", "java", "javascript", "typescript",
-        "c++", "go", "machine learning", "deep learning",
-        "data analysis", "excel", "power bi", "tableau",
-        "aws", "azure", "docker", "kubernetes", "git",
-        "github", "rest api", "graphql", "pandas", "numpy",
-        "scikit-learn",
-        "microsoft word", "microsoft excel", "powerpoint",
-        "microsoft office",
-        "communication", "teamwork", "problem solving",
-        "leadership", "time management", "patience",
-        "empathy", "active listening",
-        "teaching", "lesson planning", "classroom management",
-        "psychological assessment", "case history taking",
-        "counseling", "child behavior management",
-        "autism spectrum disorder", "asd support",
-        "mathematics"
-    ]
-
-    extracted_skills = []
-
-    for skill in skill_keywords:
-
-        pattern = (
-            r"(?<!\w)"
-            + re.escape(skill)
-            + r"(?!\w)"
-        )
-
-        if re.search(pattern, text):
-            extracted_skills.append(skill)
-
-    return extracted_skills
+    return normalize_skill_list(
+        analysis["required_skills"]
+        + analysis["preferred_skills"]
+        + analysis["unclassified_skills"]
+    )
 
 
 # ==========================================
@@ -653,23 +948,6 @@ def match_all_database_jobs(resume_profile, preferences):
     matching_results = []
 
     for job in database_jobs:
-
-        # Database columns:
-        # 0 id
-        # 1 title
-        # 2 company
-        # 3 location
-        # 4 job_type
-        # 5 description
-        # 6 url
-        # 7 source
-        # 8 posted_date
-        # 9 collected_at
-        # 10 description_source
-        # 11 description_status
-        # 12 work_model
-        # 13 seniority_level
-        # 14 experience_required
 
         job_data = {
             "id": job[0],
@@ -704,7 +982,27 @@ def match_all_database_jobs(resume_profile, preferences):
             )
         }
 
-        job_data["required_skills"] = extract_job_skills(
+        skill_analysis = extract_job_skill_analysis(
+            job_data["description"]
+        )
+
+        job_data["required_skills"] = (
+            skill_analysis["required_skills"]
+        )
+
+        job_data["preferred_skills"] = (
+            skill_analysis["preferred_skills"]
+        )
+
+        job_data["unclassified_skills"] = (
+            skill_analysis["unclassified_skills"]
+        )
+
+        job_data["skill_priorities"] = (
+            skill_analysis["skill_priorities"]
+        )
+
+        job_data["identified_skills"] = extract_job_skills(
             job_data["description"]
         )
 
@@ -766,6 +1064,11 @@ def display_matching_results(matching_results):
         print("Role Match:", result["role_match"])
         print("Seniority Match:", result["seniority_match"])
         print("Preference Match:", result["preference_match"])
+
+        print(
+            "Skills Gap Analysis:",
+            result["skills_gap_analysis"]
+        )
 
         print(
             "Relevant Evidence:",

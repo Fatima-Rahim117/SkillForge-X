@@ -1,4 +1,3 @@
-
 import streamlit as st
 import re
 from html.parser import HTMLParser
@@ -152,10 +151,115 @@ if "jobs_crawled" not in st.session_state:
         crawler_result = run_job_crawler()
         st.session_state["jobs_crawled"] = True
 
+    if isinstance(crawler_result, dict):
+        saved_count = crawler_result.get("saved_jobs", 0)
+    else:
+        saved_count = 0
+
     st.success(
-        f"Job Crawler Completed! "
-        f"{crawler_result['saved_jobs']} jobs saved."
+        f"Job Crawler Completed! {saved_count} new jobs saved."
     )
+
+
+# ==========================================
+# MANUAL JOB CRAWLER BUTTON
+# ==========================================
+
+st.subheader("🔎 Job Crawler")
+
+st.write(
+    "Click the button below whenever you want "
+    "to fetch the latest jobs."
+)
+
+if st.button(
+    "🔄 Run Job Crawler",
+    type="primary",
+    use_container_width=True
+):
+
+    try:
+
+        with st.spinner(
+            "Crawling job websites and saving new jobs..."
+        ):
+
+            manual_crawler_result = run_job_crawler()
+
+        if isinstance(manual_crawler_result, dict):
+
+            st.session_state[
+                "last_manual_crawler_result"
+            ] = manual_crawler_result
+
+            saved_count = manual_crawler_result.get(
+                "saved_jobs", 0
+            )
+
+            duplicate_count = manual_crawler_result.get(
+                "duplicate_jobs_skipped", 0
+            )
+
+            database_total = manual_crawler_result.get(
+                "database_total_jobs", 0
+            )
+
+            st.success(
+                "Crawler completed successfully!"
+            )
+
+            st.subheader("📊 Crawler Summary")
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.metric(
+                    "New Jobs Saved",
+                    saved_count
+                )
+
+            with col2:
+                st.metric(
+                    "Duplicate Jobs Skipped",
+                    duplicate_count
+                )
+
+            with col3:
+                st.metric(
+                    "Total Jobs in Database",
+                    database_total
+                )
+
+            st.write(
+                "RSS Jobs Fetched:",
+                manual_crawler_result.get("total_jobs", 0)
+            )
+
+            st.write(
+                "Fresh Jobs:",
+                manual_crawler_result.get("fresh_jobs", 0)
+            )
+
+            st.write(
+                "Relevant IT Jobs:",
+                manual_crawler_result.get("relevant_jobs", 0)
+            )
+
+        else:
+
+            st.session_state[
+                "last_manual_crawler_result"
+            ] = manual_crawler_result
+
+            st.success("Crawler completed.")
+
+            st.write(manual_crawler_result)
+
+    except Exception as crawler_error:
+
+        st.error(
+            f"Job Crawler failed: {crawler_error}"
+        )
 
 
 # ==========================================
@@ -398,7 +502,6 @@ if uploaded_resume is not None:
             # ==========================================
             # SAVE UPDATED RESUME PROFILE
             # ==========================================
-
             if st.button("Save Updated Resume Profile"):
 
                 updated_profile = {
@@ -524,7 +627,7 @@ if uploaded_resume is not None:
                         score = item["score_details"]
                         rank = item["rank"]
 
-                        with st. expander(
+                        with st.expander(
                       f"Rank #{rank} | {job['title']} — {job['company']} "
                        f"({score['final_score']}% Overall Match)",
                        expanded=True
@@ -797,7 +900,6 @@ if uploaded_resume is not None:
                             # ==========================================
                             # PATCH 9: MATCHED SKILLS
                             # ==========================================
-
                             st.divider()
 
                             st.write("**Matched Skills:**")
@@ -1023,9 +1125,149 @@ if uploaded_resume is not None:
 
 
                             # ==========================================
-                            # IMPROVED JOB DESCRIPTION DISPLAY
+                            # PATCH 12: SKILLS GAP ANALYSIS DISPLAY
                             # ==========================================
 
+                            st.divider()
+
+                            st.subheader("Skills Gap Analysis")
+
+                            gap_analysis = match.get(
+                                "skills_gap_analysis",
+                                {}
+                            )
+
+                            high_priority = gap_analysis.get(
+                                "high_priority",
+                                []
+                            )
+
+                            medium_priority = gap_analysis.get(
+                                "medium_priority",
+                                []
+                            )
+
+                            low_priority = gap_analysis.get(
+                                "low_priority",
+                                []
+                            )
+
+                            weak_skills = gap_analysis.get(
+                                "weak_skills",
+                                []
+                            )
+
+                            # HIGH PRIORITY
+
+                            st.write("**High Priority — Required Skills:**")
+
+                            if high_priority:
+                                for item in high_priority:
+
+                                    if isinstance(item, dict):
+                                        skill_name = item.get("skill", "Unknown")
+                                        reason = item.get("reason", "")
+                                    else:
+                                        skill_name = str(item)
+                                        reason = ""
+
+                                    if reason:
+                                        st.error(f"**{skill_name}** — {reason}")
+                                    else:
+                                        st.error(f"**{skill_name}**")
+
+                            else:
+                                st.info(
+                                    "No missing required skills identified."
+                                )
+
+                            # MEDIUM PRIORITY
+
+                            st.write("**Medium Priority — Preferred Skills:**")
+
+                            if medium_priority:
+                                for item in medium_priority:
+
+                                    if isinstance(item, dict):
+                                        skill_name = item.get("skill", "Unknown")
+                                        reason = item.get("reason", "")
+                                    else:
+                                        skill_name = str(item)
+                                        reason = ""
+
+                                    if reason:
+                                        st.warning(f"**{skill_name}** — {reason}")
+                                    else:
+                                        st.warning(f"**{skill_name}**")
+
+                            else:
+                                st.info(
+                                    "No missing preferred skills identified."
+                                )
+
+                            # LOW PRIORITY
+
+                            st.write("**Low Priority — Other Skills:**")
+
+                            if low_priority:
+                                for item in low_priority:
+
+                                    if isinstance(item, dict):
+                                        skill_name = item.get("skill", "Unknown")
+                                        reason = item.get("reason", "")
+                                    else:
+                                        skill_name = str(item)
+                                        reason = ""
+
+                                    if reason:
+                                        st.info(f"**{skill_name}** — {reason}")
+                                    else:
+                                        st.info(f"**{skill_name}**")
+
+                            else:
+                                st.info(
+                                    "No other missing skills identified."
+                                )
+
+                            # WEAK SKILLS
+
+                            st.write("**Weak Skills:**")
+
+                            if weak_skills:
+                                for item in weak_skills:
+
+                                    if isinstance(item, dict):
+                                        skill_name = item.get("skill", "Unknown")
+                                    else:
+                                        skill_name = str(item)
+
+                                    st.warning(f"• {skill_name}")
+
+                            else:
+                                st.info(
+                                    gap_analysis.get(
+                                        "weak_skill_analysis",
+                                        "Weak skills cannot be confirmed because "
+                                        "verified proficiency information is unavailable."
+                                    )
+                                )
+
+                            # CLASSIFICATION STATUS
+
+                            st.write("**Classification Status:**")
+
+                            st.caption(
+                                gap_analysis.get(
+                                    "classification_status",
+                                    "Skills classification information unavailable."
+                                )
+                            )
+
+
+
+                            # ==========================================
+                            # IMPROVED JOB DESCRIPTION DISPLAY
+                            # ==========================================
                             raw_description = job.get("description", "")
 
                             clean_description = clean_job_description(
@@ -1070,7 +1312,12 @@ if uploaded_resume is not None:
                             st.subheader("📄 Job Description")
 
 
+
                             # DESCRIPTION SOURCE
+
+                            source_value = str(
+                                description_source
+                            ).strip().lower()
 
                             if is_demo_job:
 
@@ -1078,13 +1325,16 @@ if uploaded_resume is not None:
                                     "Description Source: SkillForge-X Demo Job"
                                 )
 
-                            elif description_source == "original_page":
+                            elif source_value in (
+                                "original_page",
+                                "job_page"
+                            ):
 
                                 st.success(
                                     "Description Source: Original Job Posting"
                                 )
 
-                            elif description_source == "rss":
+                            elif source_value == "rss":
 
                                 st.info(
                                     "Description Source: RSS Summary"
@@ -1095,7 +1345,6 @@ if uploaded_resume is not None:
                                 st.info(
                                     "Description Source: Not verified"
                                 )
-
 
                             # DESCRIPTION STATUS
 
@@ -1241,11 +1490,16 @@ if uploaded_resume is not None:
 
                     st.info("No matching jobs found.")
 
-
             except Exception as e:
 
                 st.error(
                     f"Job matching failed: {e}"
+                )
+
+                import traceback
+
+                st.code(
+                    traceback.format_exc()
                 )
 
 
@@ -1254,6 +1508,9 @@ if uploaded_resume is not None:
             st.error(
                 result.get("message", "Resume analysis failed.")
             )
+
+
+
 
 
 # ==========================================
