@@ -217,7 +217,6 @@ def find_skill_category(text, skill_position):
 
     return latest_marker["category"]
 
-
 def extract_job_skill_analysis(description):
 
     if not isinstance(description, str):
@@ -233,6 +232,15 @@ def extract_job_skill_analysis(description):
     }
 
     if not text:
+        return result
+
+    # Ignore skills when the description explicitly
+    # states that required skills are not specified.
+    if re.search(
+        r"required\s+skills?.{0,100}"
+        r"(?:are\s+)?not\s+specified",
+        text
+    ):
         return result
 
     for skill in SKILL_KEYWORDS:

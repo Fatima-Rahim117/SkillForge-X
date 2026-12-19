@@ -8,6 +8,7 @@ from src.resume_parser import extract_resume_text
 from src.resume_agent import analyze_resume
 from src.job_matcher import match_all_database_jobs
 from src.job_crawler import run_job_crawler
+from src.course_recommender import get_learning_resources
 
 from src.database import (
     initialize_database,
@@ -1262,9 +1263,109 @@ if uploaded_resume is not None:
                                     "Skills classification information unavailable."
                                 )
                             )
+                                                       # ==========================================
+                            # PATCH 13: LEARNING RESOURCE RECOMMENDATIONS
+                            # ==========================================
 
+                            st.divider()
 
+                            st.subheader("Learning Resource Recommendations")
 
+                            missing_skills = []
+
+                            for priority_list in [
+                                high_priority,
+                                medium_priority,
+                                low_priority
+                            ]:
+                                for item in priority_list:
+
+                                    if isinstance(item, dict):
+                                        skill_name = item.get("skill", "")
+                                    else:
+                                        skill_name = str(item)
+
+                                    if (
+                                        skill_name
+                                        and skill_name not in missing_skills
+                                    ):
+                                        missing_skills.append(skill_name)
+
+                            # Check the actual skill analysis status
+                            if skill_status in [
+                                "description_unavailable",
+                                "no_supported_skills"
+                            ]:
+
+                                st.warning(
+                                    "Learning recommendations cannot be "
+                                    "reliably generated because "
+                                    "the job description is unavailable "
+                                    "or no supported skill keywords "
+                                    "were identified."
+                                )
+
+                                st.caption(skill_status_reason)
+
+                            elif missing_skills:
+
+                                learning_resources = get_learning_resources(
+                                    missing_skills
+                                )
+
+                                if learning_resources:
+
+                                    st.write(
+                                        "Recommended learning resources "
+                                        "for your missing skills:"
+                                    )
+
+                                    for resource in learning_resources:
+
+                                        st.markdown(
+                                            f"**{resource['title']}**"
+                                        )
+
+                                        st.write(
+                                            f"Provider: {resource['provider']}"
+                                        )
+
+                                        st.write(
+                                            f"Supported Skill: "
+                                            f"{resource['supported_skill']}"
+                                        )
+
+                                        st.markdown(
+                                            f"[Open Learning Resource]"
+                                            f"({resource['url']})"
+                                        )
+
+                                        st.divider()
+
+                                else:
+
+                                    st.info(
+                                        "Missing skills were identified, "
+                                        "but learning resources are not yet "
+                                        "available for these skills."
+                                    )
+
+                            elif skill_status == "all_matched":
+
+                                st.success(
+                                    "All identified job skills are present "
+                                    "in the resume. No additional learning "
+                                    "recommendations are required "
+                                    "based on this analysis."
+                                )
+
+                            else:
+
+                                st.info(
+                                    "Learning recommendations could not "
+                                    "be determined reliably from "
+                                    "the available skill analysis."
+                                )
                             # ==========================================
                             # IMPROVED JOB DESCRIPTION DISPLAY
                             # ==========================================
