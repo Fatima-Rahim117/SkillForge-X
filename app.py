@@ -1,4 +1,4 @@
-import streamlit as st
+﻿import streamlit as st
 import re
 from html.parser import HTMLParser
 
@@ -10,6 +10,7 @@ from src.job_matcher import match_all_database_jobs
 from src.job_crawler import run_job_crawler
 from src.course_recommender import get_learning_resources
 from src.career_roadmap import generate_career_roadmap
+from src.resume_improver import generate_resume_improvements
 
 from src.database import (
     initialize_database,
@@ -474,7 +475,7 @@ if uploaded_resume is not None:
             # REVIEW AND EDIT RESUME PROFILE
             # ==========================================
 
-            st.subheader("✏️ Review & Edit Your Resume Profile")
+            st.subheader("\u270f\ufe0f Review & Edit Your Resume Profile")
 
             edited_education = st.text_area(
                 "Education",
@@ -547,7 +548,7 @@ if uploaded_resume is not None:
             for item in profile.get("skills", []):
                 st.markdown(f"- {item}")
 
-            st.subheader("📁 Projects")
+            st.subheader("\U0001F4C1 Projects")
 
             for item in profile.get("projects", []):
                 st.markdown(f"- {item}")
@@ -938,7 +939,7 @@ if uploaded_resume is not None:
 
                             st.divider()
 
-                            st.subheader("🔍 Relevant Evidence")
+                            st.subheader("\U0001F50D Relevant Evidence")
 
                             evidence = match.get(
                                 "relevant_evidence", {}
@@ -1093,6 +1094,178 @@ if uploaded_resume is not None:
 
 
                             # ==========================================
+                            # ==========================================
+                            # PATCH 15: RESUME IMPROVEMENT
+                            # ==========================================
+
+                            st.divider()
+
+                            st.subheader("Resume Improvement")
+
+                            if "resume_improvement_results" not in st.session_state:
+                                st.session_state["resume_improvement_results"] = {}
+
+                            improvement_job_id = str(
+                                job.get(
+                                    "id",
+                                    f"{job.get('company', '')}-{job.get('title', '')}"
+                                )
+                            )
+
+                            improvement_cache = st.session_state[
+                                "resume_improvement_results"
+                            ]
+
+                            if st.button(
+                                "Improve My Resume",
+                                key=f"improve_resume_{improvement_job_id}"
+                            ):
+
+                                with st.spinner(
+                                    "Generating role-specific resume improvements..."
+                                ):
+
+                                    improvement_result = generate_resume_improvements(
+                                        latest_profile,
+                                        job
+                                    )
+
+                                    improvement_cache[
+                                        improvement_job_id
+                                    ] = improvement_result
+                            saved_improvement = improvement_cache.get(improvement_job_id)
+                            if saved_improvement:
+
+                                if saved_improvement.get("status") == "success":
+
+                                    improvements = saved_improvement.get(
+                                        "improvements",
+                                        {}
+                                    )
+
+                                    st.success(
+                                        "Resume improvement suggestions generated successfully!"
+                                    )
+
+                                    st.write("**Wording Improvements:**")
+
+                                    wording_items = improvements.get(
+                                        "wording_improvements",
+                                        []
+                                    )
+
+                                    if wording_items:
+
+                                        for suggestion in wording_items:
+
+                                            st.write(
+                                                "**Section:**",
+                                                suggestion["section"]
+                                            )
+
+                                            st.write(
+                                                "**Original:**",
+                                                suggestion["original_text"]
+                                            )
+
+                                            st.write(
+                                                "**Suggested:**",
+                                                suggestion["suggested_text"]
+                                            )
+
+                                            st.caption(
+                                                "Reason: " + suggestion["reason"]
+                                            )
+
+                                    else:
+                                        st.info(
+                                            "No reliable wording improvements identified."
+                                        )
+
+                                    st.write("**Project Evidence Suggestions:**")
+
+                                    project_items = improvements.get(
+                                        "project_evidence",
+                                        []
+                                    )
+
+                                    if project_items:
+
+                                        for suggestion in project_items:
+
+                                            st.write(
+                                                "**Project:**",
+                                                suggestion["project"]
+                                            )
+
+                                            st.write(
+                                                "**Existing Evidence:**",
+                                                suggestion["existing_evidence"]
+                                            )
+
+                                            st.write(
+                                                "**Suggestion:**",
+                                                suggestion["suggestion"]
+                                            )
+
+                                            st.caption(
+                                                "Reason: " + suggestion["reason"]
+                                            )
+
+                                    else:
+                                        st.info(
+                                            "No reliable project evidence suggestions identified."
+                                        )
+
+                                    st.write("**Skill Presentation:**")
+
+                                    skill_items = improvements.get(
+                                        "skill_presentation",
+                                        []
+                                    )
+
+                                    if skill_items:
+
+                                        for suggestion in skill_items:
+
+                                            st.write(
+                                                "**Skill:**",
+                                                suggestion["skill"]
+                                            )
+
+                                            st.write(
+                                                "**Suggestion:**",
+                                                suggestion["suggestion"]
+                                            )
+
+                                            st.caption(
+                                                "Reason: " + suggestion["reason"]
+                                            )
+
+                                    else:
+                                        st.info(
+                                            "No reliable skill presentation suggestions identified."
+                                        )
+
+                                    st.info(
+                                        "These are suggestions only. Your saved resume profile has not been changed."
+                                    )
+
+                                elif saved_improvement.get("status") == "unavailable":
+
+                                    st.warning(
+                                        saved_improvement.get("error")
+                                    )
+
+                                else:
+
+                                    st.error(
+                                        saved_improvement.get(
+                                            "error",
+                                            "Resume improvement could not be generated."
+                                        )
+                                    )
+
                             # ROLE AND SENIORITY MATCH DISPLAY
                             # ==========================================
 
