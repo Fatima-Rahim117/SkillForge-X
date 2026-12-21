@@ -9,6 +9,7 @@ from src.resume_agent import analyze_resume
 from src.job_matcher import match_all_database_jobs
 from src.job_crawler import run_job_crawler
 from src.course_recommender import get_learning_resources
+from src.career_roadmap import generate_career_roadmap
 
 from src.database import (
     initialize_database,
@@ -1366,6 +1367,140 @@ if uploaded_resume is not None:
                                     "be determined reliably from "
                                     "the available skill analysis."
                                 )
+                             
+                            # ==========================================
+                            # PATCH 14: AUTOMATIC CAREER ROADMAP
+                            # COMMON FIX FOR ALL JOB RANKS
+                            # ==========================================
+
+                            st.divider()
+
+                            st.subheader("Career Roadmap Generator")
+
+                            # Check actual missing skills first
+
+                            roadmap_has_missing_skills = bool(
+                                high_priority
+                                or medium_priority
+                                or low_priority
+                            )
+
+                            # CASE 1: Missing skills are available
+                            # Generate roadmap regardless of skill status
+
+                            if roadmap_has_missing_skills:
+
+                                try:
+
+                                    roadmap = generate_career_roadmap(
+                                        gap_analysis
+                                    )
+
+                                    if roadmap.get("status") == "available":
+
+                                        st.success(
+                                            f"Career roadmap generated "
+                                            f"for Rank #{rank}!"
+                                        )
+
+                                        st.write(
+                                            f"Total Roadmap Steps: "
+                                            f"{roadmap['total_steps']}"
+                                        )
+
+                                        for index, step in enumerate(
+                                            roadmap["steps"],
+                                            start=1
+                                        ):
+
+                                            st.markdown(
+                                                f"### Step {index}: "
+                                                f"{step['stage']}"
+                                            )
+
+                                            st.write(
+                                                f"**Skill:** "
+                                                f"{step['skill']}"
+                                            )
+
+                                            st.write(
+                                                f"**Priority:** "
+                                                f"{step['priority']}"
+                                            )
+
+                                            st.write(
+                                                "**Practical Task:**"
+                                            )
+
+                                            st.write(
+                                                step["practical_task"]
+                                            )
+
+                                            resources = step.get(
+                                                "learning_resources",
+                                                []
+                                            )
+
+                                            if resources:
+
+                                                st.write(
+                                                    "**Learning Resources:**"
+                                                )
+
+                                                for resource in resources:
+
+                                                    st.markdown(
+                                                        f"- "
+                                                        f"[{resource['title']}]"
+                                                        f"({resource['url']})"
+                                                    )
+
+                                            else:
+
+                                                st.info(
+                                                    "No verified learning "
+                                                    "resource is available "
+                                                    "for this skill yet."
+                                                )
+
+                                    else:
+
+                                        st.info(
+                                            "No roadmap steps could be "
+                                            "generated for this job."
+                                        )
+
+                                except Exception as error:
+
+                                    st.error(
+                                        f"Roadmap generation failed "
+                                        f"for Rank #{rank}: {error}"
+                                    )
+
+                            # CASE 2: No missing skills and
+                            # reliable skill information is unavailable
+
+                            elif skill_status in [
+                                "description_unavailable",
+                                "no_supported_skills"
+                            ]:
+
+                                st.warning(
+                                    "A career roadmap cannot be generated "
+                                    "because reliable job skill information "
+                                    "is unavailable."
+                                )
+
+                            # CASE 3: No missing skills were identified
+
+                            else:
+
+                                st.success(
+                                    "All identified job skills are present "
+                                    "in the resume. No additional roadmap "
+                                    "steps are required."
+                                )
+
                             # ==========================================
                             # IMPROVED JOB DESCRIPTION DISPLAY
                             # ==========================================
