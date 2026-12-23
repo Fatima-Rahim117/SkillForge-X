@@ -5,3 +5,4 @@ python-docx
 openai
 google-genai
 python-dotenv
+reportlab

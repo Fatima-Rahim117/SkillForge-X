@@ -11,6 +11,11 @@ from src.job_crawler import run_job_crawler
 from src.course_recommender import get_learning_resources
 from src.career_roadmap import generate_career_roadmap
 from src.resume_improver import generate_resume_improvements
+from src.career_readiness_report import (
+    generate_career_readiness_report,
+    generate_career_readiness_docx,
+    generate_career_readiness_txt
+)
 
 from src.database import (
     initialize_database,
@@ -616,6 +621,11 @@ if uploaded_resume is not None:
                 # ==========================================
                 # DISPLAY MATCHING RESULTS
                 # ==========================================
+                               # ==========================================
+                # DISPLAY MATCHING RESULTS
+                # ==========================================
+
+                roadmaps = []
 
                 if matching_results:
 
@@ -1092,180 +1102,7 @@ if uploaded_resume is not None:
                                     skill_status_reason or "Skill analysis status unavailable."
                                 )
 
-
-                            # ==========================================
-                            # ==========================================
-                            # PATCH 15: RESUME IMPROVEMENT
-                            # ==========================================
-
-                            st.divider()
-
-                            st.subheader("Resume Improvement")
-
-                            if "resume_improvement_results" not in st.session_state:
-                                st.session_state["resume_improvement_results"] = {}
-
-                            improvement_job_id = str(
-                                job.get(
-                                    "id",
-                                    f"{job.get('company', '')}-{job.get('title', '')}"
-                                )
-                            )
-
-                            improvement_cache = st.session_state[
-                                "resume_improvement_results"
-                            ]
-
-                            if st.button(
-                                "Improve My Resume",
-                                key=f"improve_resume_{improvement_job_id}"
-                            ):
-
-                                with st.spinner(
-                                    "Generating role-specific resume improvements..."
-                                ):
-
-                                    improvement_result = generate_resume_improvements(
-                                        latest_profile,
-                                        job
-                                    )
-
-                                    improvement_cache[
-                                        improvement_job_id
-                                    ] = improvement_result
-                            saved_improvement = improvement_cache.get(improvement_job_id)
-                            if saved_improvement:
-
-                                if saved_improvement.get("status") == "success":
-
-                                    improvements = saved_improvement.get(
-                                        "improvements",
-                                        {}
-                                    )
-
-                                    st.success(
-                                        "Resume improvement suggestions generated successfully!"
-                                    )
-
-                                    st.write("**Wording Improvements:**")
-
-                                    wording_items = improvements.get(
-                                        "wording_improvements",
-                                        []
-                                    )
-
-                                    if wording_items:
-
-                                        for suggestion in wording_items:
-
-                                            st.write(
-                                                "**Section:**",
-                                                suggestion["section"]
-                                            )
-
-                                            st.write(
-                                                "**Original:**",
-                                                suggestion["original_text"]
-                                            )
-
-                                            st.write(
-                                                "**Suggested:**",
-                                                suggestion["suggested_text"]
-                                            )
-
-                                            st.caption(
-                                                "Reason: " + suggestion["reason"]
-                                            )
-
-                                    else:
-                                        st.info(
-                                            "No reliable wording improvements identified."
-                                        )
-
-                                    st.write("**Project Evidence Suggestions:**")
-
-                                    project_items = improvements.get(
-                                        "project_evidence",
-                                        []
-                                    )
-
-                                    if project_items:
-
-                                        for suggestion in project_items:
-
-                                            st.write(
-                                                "**Project:**",
-                                                suggestion["project"]
-                                            )
-
-                                            st.write(
-                                                "**Existing Evidence:**",
-                                                suggestion["existing_evidence"]
-                                            )
-
-                                            st.write(
-                                                "**Suggestion:**",
-                                                suggestion["suggestion"]
-                                            )
-
-                                            st.caption(
-                                                "Reason: " + suggestion["reason"]
-                                            )
-
-                                    else:
-                                        st.info(
-                                            "No reliable project evidence suggestions identified."
-                                        )
-
-                                    st.write("**Skill Presentation:**")
-
-                                    skill_items = improvements.get(
-                                        "skill_presentation",
-                                        []
-                                    )
-
-                                    if skill_items:
-
-                                        for suggestion in skill_items:
-
-                                            st.write(
-                                                "**Skill:**",
-                                                suggestion["skill"]
-                                            )
-
-                                            st.write(
-                                                "**Suggestion:**",
-                                                suggestion["suggestion"]
-                                            )
-
-                                            st.caption(
-                                                "Reason: " + suggestion["reason"]
-                                            )
-
-                                    else:
-                                        st.info(
-                                            "No reliable skill presentation suggestions identified."
-                                        )
-
-                                    st.info(
-                                        "These are suggestions only. Your saved resume profile has not been changed."
-                                    )
-
-                                elif saved_improvement.get("status") == "unavailable":
-
-                                    st.warning(
-                                        saved_improvement.get("error")
-                                    )
-
-                                else:
-
-                                    st.error(
-                                        saved_improvement.get(
-                                            "error",
-                                            "Resume improvement could not be generated."
-                                        )
-                                    )
-
+                              # ==========================================
                             # ROLE AND SENIORITY MATCH DISPLAY
                             # ==========================================
 
@@ -1540,7 +1377,7 @@ if uploaded_resume is not None:
                                     "be determined reliably from "
                                     "the available skill analysis."
                                 )
-                             
+
                             # ==========================================
                             # PATCH 14: AUTOMATIC CAREER ROADMAP
                             # COMMON FIX FOR ALL JOB RANKS
@@ -1563,6 +1400,7 @@ if uploaded_resume is not None:
 
                             if roadmap_has_missing_skills:
 
+
                                 try:
 
                                     roadmap = generate_career_roadmap(
@@ -1570,6 +1408,7 @@ if uploaded_resume is not None:
                                     )
 
                                     if roadmap.get("status") == "available":
+                                        roadmaps.append(roadmap)
 
                                         st.success(
                                             f"Career roadmap generated "
@@ -1894,7 +1733,318 @@ if uploaded_resume is not None:
                                     "Original job posting link is unavailable."
                                 )
 
+                   # ==========================================
+                    # ==========================================
+                    # PATCH 15: CENTRALIZED RESUME IMPROVEMENT RUNNER
+                    # ==========================================
 
+                    st.divider()
+                    st.header("Resume Improvement")
+
+                    if not isinstance(
+                        st.session_state.get("resume_improvement_results"),
+                        dict
+                    ):
+                        st.session_state["resume_improvement_results"] = {}
+
+                    improvement_cache = st.session_state[
+                        "resume_improvement_results"
+                    ]
+
+                    improvement_job_lookup = {}
+                    improvement_job_options = []
+
+                    for index, item in enumerate(matching_results):
+
+                        if not isinstance(item, dict):
+                            continue
+
+                        candidate_job = item.get("job", {})
+
+                        if not isinstance(candidate_job, dict):
+                            continue
+
+                        job_identifier = candidate_job.get("id")
+
+                        if job_identifier is None or str(job_identifier).strip() == "":
+                            job_identifier = (
+                                f"{candidate_job.get('company', 'Unknown')}::"
+                                f"{candidate_job.get('title', 'Unknown')}"
+                            )
+
+                        job_identifier = str(job_identifier)
+
+                        if job_identifier in improvement_job_lookup:
+                            job_identifier = f"{job_identifier}::{index}"
+
+                        improvement_job_lookup[job_identifier] = candidate_job
+                        improvement_job_options.append(job_identifier)
+
+
+                    if improvement_job_options:
+
+                        selected_improvement_job_id = st.selectbox(
+                            "Select a job for resume improvement",
+                            options=improvement_job_options,
+                            format_func=lambda job_id: (
+                                f"{improvement_job_lookup[job_id].get('title', 'Unknown')} "
+                                f"? {improvement_job_lookup[job_id].get('company', 'Unknown')}"
+                            ),
+                            key="resume_improvement_job_selector"
+                        )
+
+                        if st.button(
+                            "Run Resume Improvement",
+                            key="run_resume_improvement"
+                        ):
+
+                            selected_job = improvement_job_lookup[
+                                selected_improvement_job_id
+                            ]
+
+                            try:
+
+                                with st.spinner(
+                                    "Generating role-specific resume improvements..."
+                                ):
+
+                                    improvement_result = generate_resume_improvements(
+                                        latest_profile,
+                                        selected_job
+                                    )
+
+                                if not isinstance(improvement_result, dict):
+                                    improvement_result = {
+                                        "status": "error",
+                                        "improvements": None,
+                                        "error": "Invalid response received."
+                                    }
+
+                                improvement_cache[
+                                    selected_improvement_job_id
+                                ] = improvement_result
+
+                            except Exception as e:
+
+                                improvement_cache[
+                                    selected_improvement_job_id
+                                ] = {
+                                    "status": "error",
+                                    "improvements": None,
+                                    "error": str(e)
+                                }
+
+
+                        saved_improvement = improvement_cache.get(
+                            selected_improvement_job_id
+                        )
+
+                        if isinstance(saved_improvement, dict):
+
+                            status = saved_improvement.get("status")
+
+                            if status == "success":
+
+                                improvements = saved_improvement.get(
+                                    "improvements",
+                                    {}
+                                )
+
+                                if not isinstance(improvements, dict):
+                                    improvements = {}
+
+                                st.success(
+                                    "Resume improvement suggestions generated successfully!"
+                                )
+
+                                st.write("### Wording Improvements")
+
+                                wording_items = improvements.get(
+                                    "wording_improvements",
+                                    []
+                                )
+
+                                if wording_items:
+
+                                    for suggestion in wording_items:
+
+                                        if not isinstance(suggestion, dict):
+                                            continue
+
+                                        st.write("**Section:**", suggestion.get("section", ""))
+                                        st.write("**Original:**", suggestion.get("original_text", ""))
+                                        st.write("**Suggested:**", suggestion.get("suggested_text", ""))
+                                        st.caption("Reason: " + suggestion.get("reason", ""))
+
+                                else:
+                                    st.info("No reliable wording improvements identified.")
+
+
+                                st.write("### Project Evidence Suggestions")
+
+                                project_items = improvements.get(
+                                    "project_evidence",
+                                    []
+                                )
+
+                                if project_items:
+
+                                    for suggestion in project_items:
+
+                                        if not isinstance(suggestion, dict):
+                                            continue
+
+                                        st.write("**Project:**", suggestion.get("project", ""))
+                                        st.write(
+                                            "**Existing Evidence:**",
+                                            suggestion.get("existing_evidence", "")
+                                        )
+                                        st.write("**Suggestion:**", suggestion.get("suggestion", ""))
+                                        st.caption("Reason: " + suggestion.get("reason", ""))
+
+                                else:
+                                    st.info("No reliable project evidence suggestions identified.")
+
+
+                                st.write("### Skill Presentation")
+
+                                skill_items = improvements.get(
+                                    "skill_presentation",
+                                    []
+                                )
+
+                                if skill_items:
+
+                                    for suggestion in skill_items:
+
+                                        if not isinstance(suggestion, dict):
+                                            continue
+
+                                        st.write("**Skill:**", suggestion.get("skill", ""))
+                                        st.write("**Suggestion:**", suggestion.get("suggestion", ""))
+                                        st.caption("Reason: " + suggestion.get("reason", ""))
+
+                                else:
+                                    st.info("No reliable skill presentation suggestions identified.")
+
+                                st.info(
+                                    "These are suggestions only. "
+                                    "Your saved resume profile has not been changed."
+                                )
+
+                            elif status == "unavailable":
+
+                                st.warning(
+                                    saved_improvement.get(
+                                        "error",
+                                        "Job description is unavailable."
+                                    )
+                                )
+
+                            else:
+
+                                st.error(
+                                    saved_improvement.get(
+                                        "error",
+                                        "Resume improvement could not be generated."
+                                    )
+                                )
+
+                    else:
+
+                        st.info("No matching jobs are available for resume improvement.")
+
+                    # PATCH 16: CAREER READINESS REPORT
+                    # ==========================================
+
+                    try:
+
+
+                        resume_improvements = {}
+
+                        improvement_cache = st.session_state.get(
+                            "resume_improvement_results", {}
+                        )
+
+                        if isinstance(improvement_cache, dict):
+
+                            for saved in improvement_cache.values():
+
+                                if (
+                                    isinstance(saved, dict)
+                                    and saved.get("status") == "success"
+                                ):
+
+                                    data = saved.get("improvements", {})
+
+                                    if isinstance(data, dict):
+
+                                        for key, values in data.items():
+
+                                            if isinstance(values, list):
+
+                                                resume_improvements.setdefault(
+                                                    key, []
+                                                ).extend(values)
+                        pdf_bytes = generate_career_readiness_report(
+                            latest_profile,
+                            matching_results,
+                            resume_improvements,
+                            roadmaps
+                        )
+
+                        docx_bytes = generate_career_readiness_docx(
+                            latest_profile,
+                            matching_results,
+                            resume_improvements,
+                            roadmaps
+                        )
+
+                        txt_bytes = generate_career_readiness_txt(
+                            latest_profile,
+                            matching_results,
+                            resume_improvements,
+                            roadmaps
+                        )
+
+                        st.divider()
+
+                        st.subheader("📥 Download Career Readiness Report")
+
+                        col1, col2, col3 = st.columns(3)
+
+                        with col1:
+
+                            st.download_button(
+                                "📄 Download PDF",
+                                data=pdf_bytes,
+                                file_name="SkillForge_X_Career_Readiness_Report.pdf",
+                                mime="application/pdf"
+                            )
+
+                        with col2:
+
+                            st.download_button(
+                                "📝 Download DOCX",
+                                data=docx_bytes,
+                                file_name="SkillForge_X_Career_Readiness_Report.docx",
+                                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            )
+
+                        with col3:
+
+                            st.download_button(
+                                "📃 Download TXT",
+                                data=txt_bytes,
+                                file_name="SkillForge_X_Career_Readiness_Report.txt",
+                                mime="text/plain"
+                            )
+
+                    except Exception as report_error:
+
+                        st.error(
+                            f"Career report generation failed: {report_error}"
+                        )
                 else:
 
                     st.info("No matching jobs found.")

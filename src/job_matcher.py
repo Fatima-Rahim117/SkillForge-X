@@ -951,7 +951,16 @@ def extract_job_skills(description):
 
 def match_all_database_jobs(resume_profile, preferences):
 
+    # LOCAL TESTING LIMIT: PROCESS ONLY LATEST 15 JOBS
+    max_jobs_for_testing = 15
+
     database_jobs = get_all_jobs()
+
+    database_jobs = sorted(
+        database_jobs,
+        key=lambda row: int(row[0]),
+        reverse=True
+    )[:max_jobs_for_testing]
 
     matching_results = []
 
